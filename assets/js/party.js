@@ -81,7 +81,7 @@
             <button class="btn">Show the code</button></div></form>`);
         $('host').addEventListener('submit', async (e) => {
             e.preventDefault();
-            music.on();
+            Music.on();
             const game = new FormData(e.target).get('game'), wait = $('wait').value * 60000;
             e.target.querySelector('.btn').disabled = true;
             await syncClock();
@@ -89,70 +89,50 @@
         });
     }
 
-    /** "Jingle Bells" (1857) while people dance, a low buzz when they must freeze. */
-    const music = (() => {
-        const TUNE = 'E4 E4 E8 E4 E4 E8 E4 G4 C6 D2 E9 F4 F4 F6 F2 F4 E4 E4 E2 E2 E4 D4 D4 E4 D8 G8'.split(' ');
-        const HZ = { C: 523.3, D: 587.3, E: 659.3, F: 698.5, G: 784 };
-        let ctx = null, timer = null, pos = 0;
-        const beep = (hz, sec, type = 'triangle', vol = 0.25) => {
-            if (!ctx) return;
-            const o = ctx.createOscillator(), g = ctx.createGain();
-            o.type = type; o.frequency.value = hz;
-            g.gain.setValueAtTime(vol, ctx.currentTime);
-            g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + sec);
-            o.connect(g).connect(ctx.destination);
-            o.start(); o.stop(ctx.currentTime + sec);
-        };
-        const next = () => { const [n, len] = TUNE[pos++ % TUNE.length], ms = len * 60; beep(HZ[n], ms / 1000); beep(HZ[n] / 2, ms / 1000, 'sine', 0.2); timer = setTimeout(next, ms); };
-        return {
-            on() { ctx ??= new (window.AudioContext || window.webkitAudioContext)(); ctx.resume(); },
-            get ready() { return ctx?.state === 'running'; },
-            play() { if (!timer) { pos = 0; next(); } },
-            stop(buzz) { if (!timer) return; clearTimeout(timer); timer = null; if (buzz) beep(110, 0.7, 'sawtooth', 0.35); },
-            tick(high) { beep(high ? 1047 : 523, 0.2); },
-            fanfare(text) {
-                [523, 659, 784, 1047, 784, 1047].forEach((hz, i) => setTimeout(() => beep(hz, i === 5 ? 1 : 0.25), i * 160));
-                setTimeout(() => { try { speechSynthesis.speak(new SpeechSynthesisUtterance(text)); } catch (e) { /* no voice on this device */ } }, 1500);
-            },
-        };
-    })();
-
     function hostScreen({ code, game, start }) {
         const list = Party.rounds(game.id, code), link = location.href.split('#')[0] + '#' + code;
-        const foot = `<div class="foot"><span>${game.icon} ${game.name} · code ${code}</span><button type="button" id="sound">🔊 Turn on sound</button><button type="button" id="again">New game</button></div>`;
+        const foot = `<div class="foot"><span>${game.icon} ${game.name} · code ${code}</span><button type="button" id="sound">🔊 Turn on sound</button><button type="button" id="music"></button><button type="button" id="again">New game</button></div>`;
+        const cue = PLAY[game.id].music;   // in these games the music is a sign: it plays in this step only, always
+        let background = store.load('music', (v) => typeof v === 'boolean') ?? true, wonAt = 0;
         const live = referee(code, start, list);
         let ticked = 0;
         const view = (tone, html, key) => {
             if (!stage(tone, html + foot, key)) return;
-            twoTaps('#again', 'Stop this one? Tap again', () => { music.stop(); location.hash = 'host'; });
-            $('sound').addEventListener('click', () => music.on());
+            twoTaps('#again', 'Stop this one? Tap again', () => { Music.stop(); location.hash = 'host'; });
+            $('sound').addEventListener('click', () => Music.on());
+            $('music').addEventListener('click', () => { background = !background; store.save('music', background); Music.on(); });
         };
         screen = () => {
             const t = now() - start, cur = Party.at(list, t);
             live.tick(t);
             if (live.win) {
                 const who = live.win.names;
-                music.stop();
-                if (app.dataset.key !== 'winner') music.fanfare(`${who.length > 1 ? 'The winners are' : 'The winner is'} ${who.slice(0, 5).join(', ')}`);
+                if (app.dataset.key !== 'winner') { Music.stop(); wonAt = now(); Music.fanfare(`${who.length > 1 ? 'The winners are' : 'The winner is'} ${who.slice(0, 5).join(', ')}`); }
+                if (background && now() - wonAt > 5000) Music.play(); else Music.stop();
                 view('win', `<div class="huge">🏆</div><h1>${names(who, 12)}</h1><h1>${who.length > 1 ? `${who.length} winners!` : 'wins!'}</h1>${live.runnersUp()}<p>${game.icon} ${game.name}</p>`, 'winner');
             } else if (t < 0) {
+                if (background && t < -6000) Music.play('soft'); else Music.stop();   // quiet for the countdown
                 view('wait lobby', `<div class="qr">${qr(link)}</div><div><h1>${game.icon} ${game.name}</h1><p>${game.how}</p>
                     <p>Scan, or open<br><b>${link.replace(/^https?:\/\//, '').split('#')[0]}</b><br>and type</p><div class="code">${code}</div><p>Starts in <b id="left"></b></p></div><div class="crowd" id="crowd"></div>`, 'lobby');
                 live.crowd($('crowd'));
                 $('left').textContent = clock(-t);
                 const s = Math.ceil(-t / 1000);
-                if (s <= 5 && s !== ticked) { ticked = s; music.tick(false); }
+                if (s <= 5 && s !== ticked) { ticked = s; Music.tick(false); }
             } else if (cur) {
                 const { round, step } = cur, [tone, html] = PLAY[game.id].host(round, step.name), key = `${round.n} ${step.name}`;
-                if (app.dataset.key !== key && game.id !== 'freeze') music.tick(step.name === 'ask');
+                if (app.dataset.key !== key && game.id !== 'freeze') Music.tick(step.name === 'ask');
                 view(tone, `<p class="round">Round ${round.n}</p>${html}`, key);
                 moveBar(step, t);
-                if (step.name === PLAY[game.id].music) music.play(); else music.stop(true);
+                const bpm = Math.min(144, 122 + 2 * round.n);   // faster as fewer are left
+                if (cue ? step.name === cue : background && !(game.id === 'clock' && step.name !== 'answer')) Music.play(cue || step.name === 'ask' ? 'full' : 'soft', bpm);
+                else Music.stop(!!cue);   // Secret Seconds: a beat would do the counting
             } else {
-                music.stop();
+                Music.stop();
                 view('win', '<div class="huge">🏁</div><h1>That was the last round!</h1><p>Still in? Come to the front with your phone.</p>', 'end');
             }
-            $('sound').hidden = music.ready;
+            $('sound').hidden = Music.ready;
+            $('music').hidden = !!cue && t >= 0 && !!Party.at(list, t);
+            $('music').textContent = background ? '🎵 Music off' : '🎵 Music on';
         };
     }
 
@@ -637,7 +617,7 @@
 
     async function route() {
         const hash = decodeURIComponent(location.hash.slice(1));
-        screen = null; music.stop(); motion.felt = null; $('board').hidden = true;
+        screen = null; Music.stop(); motion.felt = null; $('board').hidden = true;
         if (!hash) return home();
         if (hash === 'host') return hostForm();
         await syncClock();
