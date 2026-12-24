@@ -5,10 +5,13 @@ Plain HTML, CSS and JavaScript: no server, no accounts, nothing to build. Scores
 
 ## Party games (`games/party.html`)
 Sixteen Christmas elimination games for any number of people, each on their own phone. The host opens "Host a game" on a big screen; everyone
-scans the QR code or types the 5-character code, and taps "I'm in!" before the countdown ends.
+scans the QR code or types the 5-character code, types a name and taps "I'm in!" before the countdown ends.
 
-There is no server behind it: the code holds the game and its start time, and every phone works out the same rounds from it
-(`assets/js/party-core.js`). So the host's screen cannot know who is out. People show their phones, and a very determined cheater could cheat.
+Every phone works out the same rounds from the code (`assets/js/party-core.js`), so the games themselves need no server. Each phone then reports
+its player's name and whether they are out, and the host's screen counts who is left and announces the winner (`assets/js/party-live.js`).
+They meet in the Firebase database of the [karaoke site](https://github.com/mjhalim777/karaoke): under `rooms/`, which its rules allow and its daily
+clean-up empties after 7 days. Changed those rules or moved that database? Change `DB` in `party-live.js` too. Without a connection the games go on;
+only the counting stops. Each phone judges its own player, so a very determined cheater could cheat.
 
 To add a party game: its rounds in `party-core.js` (`GAMES`, `rounds`), its screens in `PLAY` in `party.js`. All 16 places in the code
 are taken: one more needs a bit from the start time (`SLOTS`), or takes the place of a game.

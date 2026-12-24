@@ -196,6 +196,6 @@ const Party = (() => {
         const round = list.find((r) => t >= r.at && t < r.end);
         return round ? { round, step: round.steps.find((s) => t < s.end) } : null;
     }
-    return { GAMES, KINDS, CORNERS, PAIRS, EMOJI, PRESENTS, PICTURES, COLORS, LIST, QUIZ, random, shuffle, encode, decode, rounds, pictures, sleighAt, at };
+    return { ALPHABET, GAMES, KINDS, CORNERS, PAIRS, EMOJI, PRESENTS, PICTURES, COLORS, LIST, QUIZ, random, shuffle, encode, decode, rounds, pictures, sleighAt, at };
 })();
 if (typeof module !== 'undefined') module.exports = Party;
