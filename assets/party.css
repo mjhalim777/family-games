@@ -28,6 +28,19 @@
 .choices button, .grid3 button, .grid4 button { border: 4px solid transparent; border-radius: 16px; background: #fff; color: #2b2a33; font-family: inherit; cursor: pointer; }
 .choices button[aria-pressed=true], .grid3 button[aria-pressed=true], .grid4 button[aria-pressed=true] { background: #ffd54a; border-color: #000; }
 
+.colors { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: min(92vw, 30rem); }
+.colors button { padding: 34px 0; border: 4px solid #fff; border-radius: 16px; font: inherit; font-size: 1.6rem; font-weight: 700; color: #fff; cursor: pointer; }
+.colors [data-v=Red] { background: #c62828; } .colors [data-v=Green] { background: #2e7d32; }
+.colors [data-v=Blue] { background: #1565c0; } .colors [data-v=Yellow] { background: #ffd54a; color: #2b2a33; }
+.colors button:disabled:not([aria-pressed=true]) { opacity: .35; }
+.pad { width: min(80vw, 50vh); aspect-ratio: 1; border: 6px solid #fff; border-radius: 50%; background: rgba(0, 0, 0, .25); color: #fff; font: inherit; font-size: 2.6rem; font-weight: 800; cursor: pointer; touch-action: none; }
+.stage > button.pad { border: 6px solid #fff; border-radius: 50%; font-size: 2.6rem; }
+.stage > button.pad.all { font-size: min(36vw, 24vh); }
+.pad:active { background: rgba(255, 255, 255, .3); }
+.level { position: relative; width: 170px; height: 170px; border: 6px solid #fff; border-radius: 50%; background: rgba(0, 0, 0, .25); }
+.level i { position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; border-radius: 50%; background: #ffd54a; }
+.level i.over { background: #ff5a4d; }
+
 .lobby { flex-flow: row wrap; gap: 5vmin; }
 .lobby > div:nth-child(2) { display: flex; flex-direction: column; gap: 14px; max-width: 34rem; }
 .qr { width: min(80vw, 60vh); background: #fff; border-radius: 16px; overflow: hidden; }

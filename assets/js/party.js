@@ -29,7 +29,8 @@
         app.innerHTML = html;
         return true;
     }
-    const bar = '<div class="bar"><i></i></div>';
+    const bar = '<div class="bar"><i></i></div>', LEVEL = '<div class="level"><i></i></div>';
+    const LAST = '<button type="button" id="last">I am the last one left</button>', WAKE = '<button type="button" id="sensor">Tap to go on playing</button>';
     function moveBar(step, t) {
         const i = app.querySelector('.bar i');
         if (i) i.style.width = `${Math.max(0, 100 * (step.end - t) / (step.end - step.at))}%`;
@@ -116,14 +117,6 @@
             twoTaps('#again', 'Stop this one? Tap again', () => { music.stop(); location.hash = 'host'; });
             $('sound').addEventListener('click', () => music.on());
         };
-        const texts = (r, step) => {
-            const a = step.name === 'answer';
-            if (game.id === 'freeze') return step.name === 'dance' ? ['go', '<div class="huge">🕺💃</div><h1>Dance!</h1>'] : ['stop', '<div class="huge">⛄</div><h1>Freeze!</h1>'];
-            if (game.id === 'coal') return a ? ['stop', `<div class="huge">${Party.PRESENTS[r.coal]}</div><h1>had the coal!</h1><p>Picked it? You are out.</p>`]
-                : ['wait', `<div class="huge">${Party.PRESENTS.join(' ')}</div><h1>Pick a present</h1><p>One of them hides coal.</p>`];
-            if (game.id === 'quick') return [a ? 'stop' : 'go', `<h1>${a ? 'Time!' : step.name === 'ready' ? 'Find this one' : 'Tap it!'}</h1><div class="huge">${r.target}</div>`];
-            return a ? ['stop', `<h1>${r.truth ? '✅ True!' : '❌ False!'}</h1><p>${r.text}</p><p>${r.why}</p>`] : ['wait', `<h1>${r.text}</h1><p>True or false?</p>`];
-        };
         screen = () => {
             const t = now() - start, cur = Party.at(list, t);
             if (t < 0) {
@@ -133,11 +126,11 @@
                 const s = Math.ceil(-t / 1000);
                 if (s <= 5 && s !== ticked) { ticked = s; music.tick(false); }
             } else if (cur) {
-                const { round, step } = cur, [tone, html] = texts(round, step), key = `${round.n} ${step.name}`;
+                const { round, step } = cur, [tone, html] = PLAY[game.id].host(round, step.name), key = `${round.n} ${step.name}`;
                 if (app.dataset.key !== key && game.id !== 'freeze') music.tick(step.name === 'ask');
-                view(tone, `<p class="round">Round ${round.n}</p>${html}${game.id === 'freeze' ? '' : bar}`, key);
+                view(tone, `<p class="round">Round ${round.n}</p>${html}`, key);
                 moveBar(step, t);
-                if (step.name === 'dance') music.play(); else music.stop(true);
+                if (step.name === 'dance' || (game.id === 'tray' && step.name === 'ask')) music.play(); else music.stop(true);
             } else {
                 music.stop();
                 view('win', '<div class="huge">🏆</div><h1>That was the last round!</h1><p>Still in? Come to the front with your phone.</p>', 'end');
@@ -151,30 +144,161 @@
         return q.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
     }
 
-    // ---------- the movement sensor (Freeze!)
+    // ---------- the movement sensor (Freeze!, Do Not Spill)
 
     const motion = { seen: false, listener: null };
     async function motionOn() {
         if (typeof DeviceMotionEvent === 'undefined') return false;
         if (DeviceMotionEvent.requestPermission && await DeviceMotionEvent.requestPermission().catch(() => 'denied') !== 'granted') return false;   // iPhone asks
         if (!motion.listener) {
-            let slow = null;
+            let slow = null;   // the slow part of the reading: gravity, so which way is down
             motion.listener = (e) => {
-                let a = e.acceleration;
-                if (!a || a.x === null) {   // only a reading with gravity in it: take the slow part away
-                    const g = e.accelerationIncludingGravity;
-                    if (!g || g.x === null) return;
+                const g = e.accelerationIncludingGravity, a = e.acceleration, m = { move: 0, tilt: null, x: 0, y: 0 };
+                const some = (v) => v && v.x !== null && v.x !== undefined;
+                if (!some(g) && !some(a)) return;
+                if (some(g)) {
                     slow = slow ? { x: slow.x * 0.8 + g.x * 0.2, y: slow.y * 0.8 + g.y * 0.2, z: slow.z * 0.8 + g.z * 0.2 } : { x: g.x, y: g.y, z: g.z };
-                    a = { x: g.x - slow.x, y: g.y - slow.y, z: g.z - slow.z };
+                    m.move = Math.hypot(g.x - slow.x, g.y - slow.y, g.z - slow.z);
+                    const size = Math.hypot(slow.x, slow.y, slow.z) || 1, sign = slow.z < 0 ? -1 : 1, deg = (v) => Math.asin(Math.max(-1, Math.min(1, v / size))) * 180 / Math.PI;
+                    m.tilt = Math.acos(Math.min(1, Math.abs(slow.z) / size)) * 180 / Math.PI;   // 0 = flat; iPhones report the opposite sign
+                    m.x = deg(slow.x * sign); m.y = deg(slow.y * sign);
                 }
+                if (some(a)) m.move = Math.hypot(a.x, a.y, a.z);   // without gravity: better, when the phone has it
                 motion.seen = true;
-                motion.felt?.(Math.hypot(a.x, a.y, a.z));
+                motion.felt?.(m);
             };
             addEventListener('devicemotion', motion.listener);
         }
         for (let i = 0; i < 15 && !motion.seen; i++) await new Promise((r) => setTimeout(r, 100));
         return motion.seen;
     }
+
+    // ---------- the games: one entry each
+    //   host(round, step)          [tone, html] of the big screen
+    //   phone(round, step, ui)     { html, tone?, key?, after? } of a player still in; `key` changes when the html must be drawn again,
+    //                              `after` runs once it is on the page (the answer step has a view of its own: safe)
+    //   lost(round, pick, ui)      why this player is out, '' = still in; called when the answer comes
+    //   safe(round, pick, ui)      what a player still in reads with the answer
+
+    const huge = (x) => `<div class="huge">${x}</div>`;
+    const options = (list, cls) => `<div class="${cls}">${list.map(([v, label]) => `<button type="button" data-v="${v}">${label}</button>`).join('')}</div>`;
+    const LATE = 'Too late!';
+    const DANCE = ['go', huge('🕺💃') + '<h1>Dance!</h1>'], FREEZE = ['stop', huge('⛄') + '<h1>Freeze!</h1>'];
+    const seconds = (ms) => (ms / 1000).toFixed(2);
+
+    const PLAY = {
+        freeze: {
+            host: (r, s) => (s === 'dance' ? DANCE : FREEZE),
+            phone: (r, s) => { const [tone, html] = s === 'dance' ? DANCE : FREEZE; return { tone, html: html + (s === 'dance' ? LAST : '') }; },
+            lost: (r, pick, ui) => (ui.loadedAt > r.at || ui.danced(r) ? '' : 'You did not dance!'),   // opened again during this dance: let it pass
+            move(m, r, s, ui) {
+                if (s.name === 'dance') ui.dance(r, m.move);
+                else if (ui.t > s.at + GRACE && ui.t < s.end - 200 && ui.often(m.move > r.limit, 3)) ui.out(r, 'You moved!');
+            },
+        },
+        coal: {
+            host: (r, s) => (s === 'answer' ? ['stop', `${huge(Party.PRESENTS[r.coal])}<h1>had the coal!</h1><p>Picked it? You are out.</p>`]
+                : ['wait', `${huge(Party.PRESENTS.join(' '))}<h1>Pick a present</h1><p>One of them hides coal.</p>${bar}`]),
+            phone: (r, s, ui) => ({ html: `<h1>Pick a present</h1>${options(Party.PRESENTS.map((p, i) => [i, p]), 'choices')}<p>One of them hides coal.</p>${bar}`, after: () => ui.pickers(r, Number, false) }),
+            lost: (r, pick) => (pick === undefined ? LATE : pick === r.coal ? 'You got the coal!' : ''),
+            safe: (r) => `The coal was in ${Party.PRESENTS[r.coal]}`,
+        },
+        quick: {
+            host: (r, s) => [s === 'answer' ? 'stop' : 'go', `<h1>${s === 'answer' ? 'Time!' : s === 'ready' ? 'Find this one' : 'Tap it!'}</h1>${huge(r.target)}${s === 'ask' ? bar : ''}`],
+            phone(r, s, ui) {
+                if (s === 'ready') return { html: `<h1>Find</h1>${huge(r.target)}` };
+                const others = Party.shuffle(Party.PICTURES.filter((p) => p !== r.target), ui.mine).slice(0, r.cells - 1);
+                return { html: options(Party.shuffle([r.target, ...others], ui.mine).map((p) => [p, p]), r.cells > 9 ? 'grid4' : 'grid3') + bar, after: () => ui.pickers(r, String, true) };
+            },
+            lost: (r, pick) => (pick === undefined ? LATE : pick !== r.target ? 'Wrong one!' : ''),
+            safe: () => 'Next one is faster.',
+        },
+        quiz: {
+            host: (r, s) => (s === 'answer' ? ['stop', `<h1>${r.truth ? '✅ True!' : '❌ False!'}</h1><p>${r.text}</p><p>${r.why}</p>`] : ['wait', `<h1>${r.text}</h1><p>True or false?</p>${bar}`]),
+            phone: (r, s, ui) => ({ html: `<h1 class="question">${r.text}</h1>${options([[true, 'True'], [false, 'False']], 'choices words')}${bar}`, after: () => ui.pickers(r, (v) => v === 'true', false) }),
+            lost: (r, pick) => (pick === undefined ? LATE : pick !== r.truth ? `It is ${r.truth}. ${r.why}` : ''),
+            safe: (r) => `${r.truth ? 'True' : 'False'}! ${r.why}`,
+        },
+        says: {
+            host: (r, s) => (s === 'answer' ? ['stop', `<h1>${r.says ? '🎅 Santa said so!' : '🙅 Santa did not say so!'}</h1><p>${r.says ? r.text : 'Tapped anything? You are out.'}</p>`] : ['wait', `<h1>${r.text}</h1>${bar}`]),
+            phone: (r, s, ui) => ({ html: `<h1 class="question">${r.text}</h1>${options(Party.shuffle(Party.COLORS, ui.mine).map((c) => [c, c]), 'colors')}${bar}`, after: () => ui.pickers(r, String, true) }),
+            lost(r, pick) {
+                if (!r.says) return pick === undefined ? '' : 'Santa did not say so!';
+                return pick === undefined ? LATE : (pick === r.color) === r.not ? 'Wrong colour!' : '';
+            },
+            safe: (r) => (r.says ? 'Santa said so.' : 'Santa did not say so. Well spotted!'),
+        },
+        list: {
+            host: (r, s) => ({ show: ['wait', `${huge('👀')}<h1>Remember ${r.length} pictures</h1><p>They are on your own phone.</p>`], ask: ['go', `${huge('📜')}<h1>Tap them in the same order</h1>${bar}`], answer: ['stop', '<h1>Time!</h1><p>The next list is longer.</p>'] })[s],
+            phone(r, s, ui) {
+                const all = ui.pictures(r);
+                if (s === 'show') {
+                    const at = (ui.t - ui.step.at) / r.pace, i = Math.floor(at), on = at % 1 < 0.75;   // a short gap, or two the same would look like one
+                    return { html: `<h1>Remember</h1>${huge(on ? all[i] : '&nbsp;')}<p>${i + 1} of ${r.length}</p>`, key: `${i}${on}` };
+                }
+                const tapped = ui.me.picks[r.n] ?? [], done = tapped.length === all.length || tapped.some((p, i) => p !== all[i]);
+                if (done) return { html: `${huge('📜')}<h1>Wait for the others</h1>${bar}`, key: 'done' };
+                return {
+                    html: `<h1>Same order!</h1><p>${tapped.join(' ') || '&nbsp;'}</p>${options(Party.LIST.map((p) => [p, p]), 'grid3')}<p>${tapped.length} of ${r.length}</p>${bar}`, key: tapped.length,
+                    after: () => ui.taps('[data-v]', (b) => ui.pick(r, [...(ui.me.picks[r.n] ?? []), b.dataset.v])),
+                };
+            },
+            lost: (r, pick, ui) => { const all = ui.pictures(r); return pick?.join() === all.join() ? '' : `It was ${all.join(' ')}`; },
+            safe: () => 'The next list is longer.',
+        },
+        clock: {
+            host: (r, s) => ({ ready: ['wait', `${huge(r.secs)}<h1>seconds</h1><p>Count from "Go!" and tap. You may be ${seconds(r.slack)} seconds off.</p>`], ask: ['go', `<h1>Go!</h1>${huge('🤫')}<p>Tap after ${r.secs} seconds.</p>`], answer: ['stop', '<h1>Time!</h1><p>Look at your phone.</p>'] })[s],
+            phone(r, s, ui) {
+                if (s === 'ready') return { html: `<h1>Tap after</h1>${huge(r.secs)}<h1>seconds</h1><p>Start counting at "Go!". You may be ${seconds(r.slack)} seconds off.</p>` };
+                if (ui.me.picks[r.n] !== undefined) return { html: `${huge('🤐')}<h1>Got it!</h1><p>Wait for the answer.</p>`, key: 'done' };
+                return { tone: 'go', html: `<h1>Go!</h1><button type="button" class="pad" id="pad">Now!</button><p>Tap after ${r.secs} seconds.</p>`, after: () => ui.taps('#pad', () => ui.pick(r, now() - ui.start - ui.step.at)) };
+            },
+            lost: (r, pick) => (pick === undefined ? LATE : Math.abs(pick - r.secs * 1000) > r.slack ? `You tapped at ${seconds(pick)} seconds, not ${r.secs}.` : ''),
+            safe: (r, pick) => `You tapped at ${seconds(pick)} seconds. The next one is stricter.`,
+        },
+        santa: {
+            host: (r, s) => ({ ready: ['wait', `${huge('👀')}<h1>Get ready</h1><p>Look at your own phone.</p>`], ask: ['go', `${huge('🎅❓')}<h1>Tap only for Santa</h1>`], answer: ['stop', '<h1>Santa was here!</h1><p>The next one is faster.</p>'] })[s],
+            phone(r, s, ui) {
+                const pick = ui.me.picks[r.n];
+                if (s === 'ready') return { html: `${huge('👀')}<h1>Tap only for Santa</h1>` };
+                if (pick !== undefined) return { html: `${huge(pick < r.when ? '🙈' : '✋')}<h1>${pick < r.when ? 'That was not Santa!' : 'Tapped!'}</h1>`, key: 'done' };
+                const t = ui.t - ui.step.at, i = r.shows.findLastIndex((x) => t >= x.at);
+                return { html: `<button type="button" class="pad all" id="pad" aria-label="Tap for Santa">${i < 0 ? '…' : r.shows[i].who}</button>`, key: i, after: () => ui.taps('#pad', () => ui.pick(r, now() - ui.start - ui.step.at)) };
+            },
+            lost: (r, pick) => (pick === undefined ? 'Too slow!' : pick < r.when ? 'That was not Santa!' : pick > r.when + r.limit ? 'Too slow!' : ''),
+            safe: (r, pick) => `${seconds(pick - r.when)} seconds. The next one is faster.`,
+        },
+        wrap: {
+            host: (r, s) => ({ ready: ['wait', `${huge(r.need)}<h1>presents this time</h1><p>Fingers ready!</p>`], ask: ['go', `${huge('🎁')}<h1>Tap, tap, tap!</h1><p>Wrap ${r.need} presents.</p>${bar}`], answer: ['stop', `<h1>Stop!</h1><p>Fewer than ${r.need}? You are out.</p>`] })[s],
+            phone(r, s, ui) {
+                if (s === 'ready') return { html: `${huge(r.need)}<h1>presents to wrap</h1><p>Fingers ready!</p>` };
+                return {
+                    tone: 'go', html: `<button type="button" class="pad all" id="pad">🎁</button><h1><span id="count">${ui.me.picks[r.n] ?? 0}</span> of ${r.need}</h1>${bar}`,
+                    after: () => ui.taps('#pad', () => { ui.pick(r, (ui.me.picks[r.n] ?? 0) + 1); $('count').textContent = ui.me.picks[r.n]; }),
+                };
+            },
+            lost: (r, pick = 0) => (pick < r.need ? `You wrapped ${pick} of ${r.need}.` : ''),
+            safe: (r, pick) => `${pick} wrapped! The next round needs more.`,
+        },
+        tray: {
+            host: (r, s) => ({ ready: ['wait', `${huge('🍹')}<h1>Phone flat on your open hand</h1><p>Next: ${r.order}</p>`], ask: ['go', `${huge('🍹')}<h1>${r.order}</h1><p>Do not spill!</p>`], answer: ['wait', '<h1>Well done!</h1><p>The next round is stricter.</p>'] })[s],
+            phone: (r, s) => (s === 'ready' ? { html: `<h1>Hold it flat</h1><p>Next: ${r.order}</p>${LEVEL}` } : { tone: 'go', html: `<h1 class="question">${r.order}</h1>${LEVEL}` }),
+            lost: (r, pick, ui) => (ui.loadedAt > r.at || pick ? '' : 'Your phone did not feel anything.'),
+            safe: () => 'Nothing spilled! The next round is stricter.',
+            move(m, r, s, ui) {
+                if (m.tilt === null) return;
+                const dot = app.querySelector('.level i');
+                if (dot) {   // the edge of the ring is the most the tray may tilt
+                    const px = (v) => Math.max(-90, Math.min(90, v / r.limit * 60));
+                    dot.style.transform = `translate(${px(-m.x)}px, ${px(m.y)}px)`;
+                    dot.classList.toggle('over', m.tilt > r.limit);
+                }
+                if (s.name !== 'ask' || ui.t < s.at + 1000) return;
+                if (!ui.me.picks[r.n]) ui.pick(r, true);
+                if (ui.often(m.tilt > r.limit, 15)) ui.out(r, 'You spilled it!');
+            },
+        },
+    };
 
     // ---------- a player's phone
 
@@ -186,7 +310,7 @@
             <div class="actions"><button class="btn big" type="button" id="in">I'm in!</button></div><p class="hint">Starts in <b id="left"></b></p>`);
         $('in').addEventListener('click', async () => {
             $('in').disabled = true;
-            if (game.id === 'freeze' && !await motionOn()) {
+            if (game.sensor && !await motionOn()) {
                 app.querySelector('[role=alert]').textContent = 'This phone does not share its movement with this page. Allow it when asked, or open the link in Safari or Chrome itself (not inside Messenger or Facebook).';
                 $('in').disabled = false;
                 return;
@@ -198,63 +322,66 @@
     }
 
     function play({ code, game, start }, me) {
-        const list = Party.rounds(game.id, code), mine = Party.random(code + Math.random());   // my own order of the pictures
+        const list = Party.rounds(game.id, code), rules = PLAY[game.id];
+        const dance = { n: 0, sum: 0, count: 0 };
+        let hits = 0;
         const save = () => store.save('party', me);
-        const loadedAt = now() - start;
-        let dance = { n: 0, sum: 0, count: 0 }, hits = 0;
+        me.seed ??= Math.floor(Math.random() * 1e9);
         save(); keepAwake();
 
-        const out = (round, why) => {
-            if (me.out || me.won) return;
-            me.out = round.n; me.why = why; save();
-            navigator.vibrate?.([200, 100, 400]);
+        const ui = {
+            me, start, t: 0, step: null, loadedAt: now() - start,
+            mine: Party.random(code + me.seed),   // this phone's own order of buttons
+            pictures: (r) => Party.pictures(code, me.seed, r),
+            pick(r, value) { me.picks[r.n] = value; save(); },
+            out(round, why) {
+                if (me.out || me.won) return;
+                me.out = round.n; me.why = why; save();
+                navigator.vibrate?.([200, 100, 400]);
+            },
+            /** Calls `act` for every finger that lands on `selector` (a click comes later, and only for one finger). */
+            taps(selector, act) {
+                app.querySelectorAll(selector).forEach((b) => {
+                    b.addEventListener('pointerdown', (e) => { e.preventDefault(); act(b); });
+                    b.addEventListener('keydown', (e) => { if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); act(b); } });
+                });
+            },
+            /** Buttons with data-v: the tapped one is the pick of the round. `final`: the first tap counts. */
+            pickers(r, read, final) {
+                const all = [...app.querySelectorAll('[data-v]')];
+                const show = () => all.forEach((b) => {
+                    b.setAttribute('aria-pressed', me.picks[r.n] === read(b.dataset.v));
+                    b.disabled = final && me.picks[r.n] !== undefined;
+                });
+                show();
+                all.forEach((b) => b.addEventListener('click', () => { ui.pick(r, read(b.dataset.v)); show(); navigator.vibrate?.(30); }));
+            },
+            dance(r, move) {
+                if (dance.n !== r.n) { dance.n = r.n; dance.sum = dance.count = 0; }
+                if (ui.t > r.at + 1000) { dance.sum += move; dance.count++; }
+            },
+            danced: (r) => dance.n === r.n && dance.count > 0 && dance.sum / dance.count >= DANCE_MIN,
+            /** true once `bad` came `limit` readings more often than not: one jolt is not enough */
+            often(bad, limit) { hits = bad ? hits + 1 : Math.max(0, hits - 1); return hits >= limit; },
         };
         /** Rounds whose answer time has come, one after the other (also those that passed while the phone was asleep). */
         const judge = (t) => {
             for (const r of list) {
-                const end = r.steps.at(-1);
-                if (r.n <= me.judged || t < end.at) continue;
+                if (r.n <= me.judged || t < r.steps.at(-1).at) continue;
                 me.judged = r.n; save();
-                if (me.out) continue;
-                const pick = me.picks[r.n];
-                if (game.id === 'freeze') {
-                    if (loadedAt > r.at) continue;   // the page was opened again during this dance
-                    if (dance.n !== r.n || !dance.count || dance.sum / dance.count < DANCE_MIN) out(r, 'You did not dance!');
-                } else if (pick === undefined) out(r, 'Too late!');
-                else if (game.id === 'coal' && pick === r.coal) out(r, 'You got the coal!');
-                else if (game.id === 'quick' && pick !== r.target) out(r, 'Wrong one!');
-                else if (game.id === 'quiz' && pick !== r.truth) out(r, `It is ${r.truth}. ${r.why}`);
+                hits = 0;
+                const why = me.out ? '' : rules.lost(r, me.picks[r.n], ui);
+                if (why) ui.out(r, why);
             }
         };
         motion.felt = (m) => {
-            const t = now() - start, cur = Party.at(list, t);
-            if (!cur || me.out || me.won || game.id !== 'freeze') return;
-            const { round, step } = cur;
-            if (step.name === 'dance') {
-                if (dance.n !== round.n) { dance = { n: round.n, sum: 0, count: 0 }; hits = 0; }
-                if (t > step.at + 1000) { dance.sum += m; dance.count++; }
-            } else if (t > step.at + GRACE && t < step.end - 200 && round.n > (me.back || 0)) {
-                hits = m > round.limit ? hits + 1 : Math.max(0, hits - 1);
-                if (hits >= 3) out(round, 'You moved!');
-            }
+            ui.t = now() - start;
+            const cur = Party.at(list, ui.t);
+            if (cur && rules.move && !me.out && !me.won && cur.round.n > (me.back || 0)) rules.move(m, cur.round, cur.step, ui);
         };
 
-        const safe = (r, text) => ['go', `<div class="huge">✅</div><h1>Still in!</h1><p>${text}</p><button type="button" id="last">I am the last one left</button>`];
-        const options = (r, list, cls) => `<div class="${cls}">${list.map(([v, label]) => `<button type="button" data-v="${v}">${label}</button>`).join('')}</div>`;
-        const pickHandlers = (r, read, final) => app.querySelectorAll('[data-v]').forEach((b) => {
-            const mark = () => b.setAttribute('aria-pressed', String(me.picks[r.n]) === String(read(b.dataset.v)));
-            mark();
-            b.addEventListener('click', () => {
-                if (final && me.picks[r.n] !== undefined) return;
-                me.picks[r.n] = read(b.dataset.v); save();
-                app.querySelectorAll('[data-v]').forEach((o) => o.setAttribute('aria-pressed', o === b));
-                if (final) app.querySelectorAll('[data-v]').forEach((o) => { o.disabled = true; });
-                navigator.vibrate?.(30);
-            });
-        });
-
         screen = () => {
-            const t = now() - start;
+            const t = ui.t = now() - start;
             judge(t);
             if (me.won) {
                 stage('win', `<div class="huge">🏆</div><h1>Winner!</h1><p>${game.icon} ${game.name}</p><p id="stamp"></p><a href="#">Done</a>`, 'won');
@@ -273,33 +400,19 @@
                 return;
             }
             if (t < 0) {
-                const asleep = game.id === 'freeze' && !motion.listener;   // the page was reloaded: the sensor needs a new tap
-                if (stage('wait', `<div class="huge">${game.icon}</div><h1>You are in!</h1><p>${game.how}</p><div class="code" id="left"></div><p>Keep this page open.</p>${asleep ? '<button type="button" id="sensor">Tap to go on playing</button>' : ''}`, 'lobby' + asleep)) $('sensor')?.addEventListener('click', motionOn);
+                const asleep = game.sensor && !motion.listener;   // the page was reloaded: the sensor needs a new tap
+                if (stage('wait', `<div class="huge">${game.icon}</div><h1>You are in!</h1><p>${game.how}</p><div class="code" id="left"></div><p>Keep this page open.</p>${asleep ? WAKE : ''}`, 'lobby' + asleep)) $('sensor')?.addEventListener('click', motionOn);
                 $('left').textContent = clock(-t);
                 return;
             }
             if (!cur) return void stage('win', '<div class="huge">🏆</div><h1>You survived every round!</h1><p>Go to the host, and take your phone.</p><a href="#">Done</a>', 'end');
 
             const { round: r, step } = cur, key = `${r.n} ${step.name}`, head = `<p class="round">Round ${r.n}</p>`;
-            if (step.name !== 'answer' && r.n <= (me.back || 0)) return void stage('wait', `${head}<h1>Back in!</h1><p>You play again from the next round.</p>`, 'back');
-            if (game.id === 'freeze') {
-                const lost = !motion.listener ? '<button type="button" id="sensor">Tap to go on playing</button>' : '';
-                const d = step.name === 'dance';
-                if (stage(d ? 'go' : 'stop', head + (d ? '<div class="huge">🕺💃</div><h1>Dance!</h1>' : '<div class="huge">⛄</div><h1>Freeze!</h1>')
-                    + (lost || (d ? '<button type="button" id="last">I am the last one left</button>' : '')), key + !!lost)) $('sensor')?.addEventListener('click', motionOn);
-            } else if (step.name === 'answer') {
-                const [tone, html] = safe(r, game.id === 'coal' ? `The coal was in ${Party.PRESENTS[r.coal]}` : game.id === 'quiz' ? `${r.truth ? 'True' : 'False'}! ${r.why}` : 'Next one is faster.');
-                stage(tone, head + html, key);
-            } else if (game.id === 'coal') {
-                if (stage('wait', `${head}<h1>Pick a present</h1>${options(r, Party.PRESENTS.map((p, i) => [i, p]), 'choices')}<p>One of them hides coal.</p>${bar}`, key)) pickHandlers(r, Number, false);
-            } else if (game.id === 'quiz') {
-                if (stage('wait', `${head}<h1 class="question">${r.text}</h1>${options(r, [[true, 'True'], [false, 'False']], 'choices words')}${bar}`, key)) pickHandlers(r, (v) => v === 'true', false);
-            } else if (step.name === 'ready') {
-                stage('wait', `${head}<h1>Find</h1><div class="huge">${r.target}</div>`, key);
-            } else {
-                const others = Party.shuffle(Party.PICTURES.filter((p) => p !== r.target), mine).slice(0, r.cells - 1);
-                if (stage('wait', `${head}${options(r, Party.shuffle([r.target, ...others], mine).map((p) => [p, p]), r.cells > 9 ? 'grid4' : 'grid3')}${bar}`, key)) pickHandlers(r, String, true);
-            }
+            if (r.n <= (me.back || 0)) return void stage('wait', `${head}<h1>Back in!</h1><p>You play again from the next round.</p>`, 'back');
+            ui.step = step;
+            const v = step.name === 'answer' ? { tone: 'go', html: `${huge('✅')}<h1>Still in!</h1><p>${rules.safe(r, me.picks[r.n], ui)}</p>${LAST}` } : rules.phone(r, step.name, ui);
+            const asleep = game.sensor && !motion.listener ? WAKE : '';
+            if (stage(v.tone ?? 'wait', head + v.html + asleep, `${key} ${v.key ?? ''}${asleep && 'asleep'}`)) { v.after?.(); $('sensor')?.addEventListener('click', motionOn); }
             moveBar(step, t);
             const last = $('last');
             if (last && !last.dataset.on) { last.dataset.on = '1'; twoTaps('#last', 'Really the last one? Tap again', () => { me.won = true; save(); }); }
