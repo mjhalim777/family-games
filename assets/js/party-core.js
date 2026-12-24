@@ -7,17 +7,24 @@ const Party = (() => {
     const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';   // no I, L, O, U
     const SLOT = 10000, SLOTS = 32768;   // the start time in steps of 10 s; the code repeats after about 3.8 days
     const GAMES = [
-        { id: 'freeze', icon: '⛄', name: 'Freeze!', how: 'Hold your phone and dance. When the music stops, freeze! Your phone feels it when you move, and when you do not dance.', sensor: true },
-        { id: 'coal', icon: '🎁', name: 'Naughty or Nice', how: 'Pick one of three presents each round. One hides coal: whoever picked it is out. Pure luck.' },
-        { id: 'quick', icon: '⚡', name: 'Quick Elf', how: 'Find and tap the right picture before the time runs out. Every round is faster. Wrong or late: out.' },
-        { id: 'quiz', icon: '🎅', name: 'Christmas True or False', how: 'True or false? A wrong answer, or none, and you are out.' },
-        { id: 'says', icon: '📣', name: 'Santa Says', how: 'Do it only when it starts with "Santa says". Tap when he did not say so, or miss it when he did, and you are out.' },
-        { id: 'list', icon: '📜', name: "Santa's List", how: 'Remember the pictures and tap them in the same order. The list gets longer every round, and every phone has a different one.' },
-        { id: 'clock', icon: '⏱️', name: 'Secret Seconds', how: 'Count the seconds in your head and tap at the right moment. Too far off and you are out.' },
-        { id: 'santa', icon: '👀', name: 'Wait for Santa', how: 'Tap the moment Santa appears. Tap for anybody else, or too slowly, and you are out.' },
-        { id: 'wrap', icon: '🎀', name: 'Wrap It!', how: 'Tap as fast as you can to wrap enough presents. Every round needs more. Use all your fingers!' },
-        { id: 'tray', icon: '🍹', name: 'Do Not Spill', how: 'Your phone is a tray: lay it flat on your open hand, screen up. Do what it says without tilting it.', sensor: true },
+        { id: 'freeze', kind: 'move', icon: '⛄', name: 'Freeze!', how: 'Hold your phone and dance. When the music stops, freeze! Your phone feels it when you move, and when you do not dance.', sensor: true },
+        { id: 'coal', kind: 'luck', icon: '🎁', name: 'Naughty or Nice', how: 'Pick one of three presents each round. One hides coal: whoever picked it is out. Pure luck.' },
+        { id: 'quick', kind: 'speed', icon: '⚡', name: 'Quick Elf', how: 'Find and tap the right picture before the time runs out. Every round is faster. Wrong or late: out.' },
+        { id: 'quiz', kind: 'brain', icon: '🎅', name: 'Christmas True or False', how: 'True or false? A wrong answer, or none, and you are out.' },
+        { id: 'says', kind: 'brain', icon: '📣', name: 'Santa Says', how: 'Do it only when it starts with "Santa says". Tap when he did not say so, or miss it when he did, and you are out.' },
+        { id: 'list', kind: 'brain', icon: '📜', name: "Santa's List", how: 'Remember the pictures and tap them in the same order. The list gets longer every round, and every phone has a different one.' },
+        { id: 'clock', kind: 'speed', icon: '⏱️', name: 'Secret Seconds', how: 'Count the seconds in your head and tap at the right moment. Too far off and you are out.' },
+        { id: 'santa', kind: 'speed', icon: '👀', name: 'Wait for Santa', how: 'Tap the moment Santa appears. Tap for anybody else, or too slowly, and you are out.' },
+        { id: 'wrap', kind: 'speed', icon: '🎀', name: 'Wrap It!', how: 'Tap as fast as you can to wrap enough presents. Every round needs more. Use all your fingers!' },
+        { id: 'tray', kind: 'move', icon: '🍹', name: 'Do Not Spill', how: 'Your phone is a tray: lay it flat on your open hand, screen up. Do what it says without tilting it.', sensor: true },
+        { id: 'corners', kind: 'luck', icon: '🏃', name: 'Four Corners', how: 'Name the corners of the room: Tree, Star, Bell and Snowman. Go to one while the music plays and tap it on your phone. Unlucky corners are out.' },
+        { id: 'emoji', kind: 'brain', icon: '🎬', name: 'Emoji Carols', how: 'Which Christmas song or film do the pictures show?' },
+        { id: 'sleigh', kind: 'speed', icon: '🛷', name: 'Stop the Sleigh', how: 'The sleigh flies left and right. Tap to stop it on the roof. The roof gets smaller and the sleigh faster.' },
+        { id: 'odd', kind: 'speed', icon: '🔍', name: 'Odd One Out', how: 'One picture is different. Find it and tap it before the time runs out.' },
+        { id: 'sums', kind: 'brain', icon: '🧮', name: 'Santa Sums', how: 'Work out the sum and tap the answer. Less time every round.' },
+        { id: 'shake', kind: 'move', icon: '🌨️', name: 'Snow Globe', how: 'Shake your phone like a snow globe, often enough before the time runs out. Hold it tight!', sensor: true },
     ];
+    const KINDS = { luck: '🍀 Pure luck: big crowds', move: '🕺 Get moving', speed: '⚡ Fast fingers', brain: '🧠 Use your head' };
     const PRESENTS = ['🎁', '🧦', '🎄'];
     const PICTURES = ['🎄', '🎅', '🦌', '⛄', '🎁', '🔔', '⭐', '🍪', '🧦', '🕯️', '❄️', '🧣', '🍬', '🛷', '👼', '🧤'];
     const COLORS = ['Red', 'Green', 'Blue', 'Yellow'];
@@ -25,6 +32,15 @@ const Party = (() => {
     const ORDERS = ['Stand very still', 'Stand on one leg', 'Turn around once', 'Walk three steps and come back', 'Bend your knees, then stand up', 'Hold it above your head',
         'Touch your knee with your other hand', 'Take three steps backwards', 'Sing "Jingle Bells"', 'Shake hands with somebody', 'Wave to the host', 'Dance with your hips', 'Swap hands',
         'Stand on your toes', 'Touch the floor with your other hand', 'Turn around the other way'];
+    const CORNERS = [['🎄', 'Tree'], ['⭐', 'Star'], ['🔔', 'Bell'], ['⛄', 'Snowman']];
+    const PAIRS = [['🎅', '🤶'], ['⛄', '☃️'], ['⭐', '🌟'], ['🎄', '🌲'], ['🔔', '🛎️'], ['🎁', '📦'], ['😀', '😃'], ['🦌', '🐐'], ['😇', '🙂'], ['🍪', '🥮'], ['🧦', '🧤']];
+    const EMOJI = [
+        ['🔔🔔🎸', 'Jingle Bell Rock'], ['🤫🌙', 'Silent Night'], ['🔴👃🦌', 'Rudolph the Red-Nosed Reindeer'], ['⬜🎄', 'White Christmas'], ['😢🟦🎄', 'Blue Christmas'],
+        ['🏠👦😱', 'Home Alone'], ['🥁👦', 'The Little Drummer Boy'], ['👀👩💋🎅', 'I Saw Mommy Kissing Santa Claus'], ['🎅➡️🏙️', "Santa Claus Is Comin' to Town"],
+        ['1️⃣2️⃣📅🎄', 'The Twelve Days of Christmas'], ['⛄🎩🕺', 'Frosty the Snowman'], ['🚂❄️🎟️', 'The Polar Express'], ['💚😠🎁', 'How the Grinch Stole Christmas'],
+        ['📯👼🎶', 'Hark! The Herald Angels Sing'], ['😀➡️🌍', 'Joy to the World'], ['👑👑👑', 'We Three Kings'], ['⏮️🎄❤️💔', 'Last Christmas'], ['🎁❌👉😍', 'All I Want for Christmas Is You'],
+        ['🧝🗽🍝', 'Elf'], ['👻👻👻💰', 'A Christmas Carol'], ['👶🐄🌾', 'Away in a Manger'], ['🎄📥❤️❤️', 'Christmas in Our Hearts'], ['🎅👶💍', 'Santa Baby'],
+    ];
     const QUIZ = [
         ["Rudolph's nose is green.", false, 'It is red.'],
         ['"Silent Night" was first sung in Austria.', true, 'In Oberndorf, in 1818.'],
@@ -137,6 +153,32 @@ const Party = (() => {
             for (let i = 0; i < 18; i++) add({ need: Math.round(14 + 3.2 * i) }, ['ready', 3000], ['ask', 7000], ['answer', 4000]);
         } else if (game === 'tray') {
             for (const [i, order] of shuffle(ORDERS, rnd).entries()) add({ order, limit: Math.round(Math.max(8, 32 * 0.9 ** i)) }, ['ready', 5000], ['ask', between(8000, 11000)], ['answer', 2500]);
+        } else if (game === 'corners') {
+            for (let i = 0; i < 14; i++) add({ bad: shuffle([0, 1, 2, 3], rnd).slice(0, i < 4 ? 1 : 2) }, ['ask', i < 4 ? 15000 : 11000], ['answer', 7000]);   // later: two corners at once
+        } else if (game === 'emoji') {
+            for (const [text, name] of shuffle(EMOJI, rnd)) {
+                const others = shuffle(EMOJI.filter((e) => e[1] !== name), rnd).slice(0, 3).map((e) => e[1]);
+                add({ text, name, names: [name, ...others] }, ['ask', out.length < 8 ? 12000 : 8000], ['answer', 5000]);
+            }
+        } else if (game === 'sleigh') {
+            for (let i = 0; i < 20; i++) {   // width and place of the roof in % of the way; period: there and back
+                const width = Math.max(9, 34 * 0.9 ** i);
+                add({ width, from: 5 + rnd() * (90 - width), period: Math.round(Math.max(1100, 3400 * 0.92 ** i)) }, ['ready', 2500], ['ask', 7000], ['answer', 3000]);
+            }
+        } else if (game === 'odd') {
+            const order = [...shuffle(PAIRS, rnd), ...shuffle(PAIRS, rnd)];
+            for (let i = 0; i < 20; i++) add({ pair: rnd() < 0.5 ? order[i] : [...order[i]].reverse(), side: i < 3 ? 4 : i < 8 ? 5 : 6 }, ['ask', Math.round(Math.max(2000, 10000 * 0.9 ** i))], ['answer', 2500]);
+        } else if (game === 'sums') {
+            for (let i = 0; i < 24; i++) {
+                const n = (a, b) => Math.floor(a + rnd() * (b - a + 1)), top = 9 + 3 * i, kind = i < 4 ? 0 : n(0, i < 8 ? 1 : 2);
+                let a = n(2, top), b = n(2, top);
+                if (kind === 1 && a < b) [a, b] = [b, a];
+                if (kind === 2) { a = n(3, 12); b = n(3, 9); }
+                const result = [a + b, a - b, a * b][kind], near = shuffle([-10, -3, -2, -1, 1, 2, 3, 10], rnd).map((d) => result + d).filter((v) => v >= 0);
+                add({ text: `${a} ${'+−×'[kind]} ${b}`, result, results: [result, ...near.slice(0, 3)] }, ['ask', Math.round(Math.max(2500, 8000 * 0.94 ** i))], ['answer', 2500]);
+            }
+        } else if (game === 'shake') {
+            for (let i = 0; i < 18; i++) add({ need: 8 + 2 * i }, ['ready', 3000], ['ask', 7000], ['answer', 4000]);
         } else {
             for (const [text, truth, why] of shuffle(QUIZ, rnd)) add({ text, truth, why }, ['ask', 11000], ['answer', 6000]);
         }
@@ -147,11 +189,13 @@ const Party = (() => {
         const rnd = random(`${code}/${seed}/${round.n}`);
         return Array.from({ length: round.length }, () => LIST[Math.floor(rnd() * LIST.length)]);
     }
+    /** Where the sleigh is, in % of the way, `t` ms into the step: there and back. */
+    const sleighAt = (round, t) => { const p = (t % round.period) / round.period; return 100 * (p < 0.5 ? 2 * p : 2 - 2 * p); };
     /** What happens `t` ms after the start: { round, step }; null before the start and after the last round. */
     function at(list, t) {
         const round = list.find((r) => t >= r.at && t < r.end);
         return round ? { round, step: round.steps.find((s) => t < s.end) } : null;
     }
-    return { GAMES, PRESENTS, PICTURES, COLORS, LIST, QUIZ, random, shuffle, encode, decode, rounds, pictures, at };
+    return { GAMES, KINDS, CORNERS, PAIRS, EMOJI, PRESENTS, PICTURES, COLORS, LIST, QUIZ, random, shuffle, encode, decode, rounds, pictures, sleighAt, at };
 })();
 if (typeof module !== 'undefined') module.exports = Party;

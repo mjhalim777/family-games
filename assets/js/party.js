@@ -70,9 +70,9 @@
 
     function hostForm() {
         plain(`<h1>🎅 Host a game</h1><p class="hint">Use a laptop, TV or tablet that everyone can see and hear.</p>
-            <form id="host"><div class="picks">${Party.GAMES.map((g, i) => `<label><input type="radio" name="game" value="${g.id}" ${i ? '' : 'checked'}>
-                <span><b>${g.icon} ${g.name}</b>${g.how}</span></label>`).join('')}</div>
-            <div class="actions"><select id="wait" aria-label="Time to join">${[1, 2, 3, 5, 10].map((m) => `<option value="${m}" ${m === 2 ? 'selected' : ''}>Starts in ${m} minute${m > 1 ? 's' : ''}</option>`).join('')}</select>
+            <form id="host">${Object.entries(Party.KINDS).map(([kind, title]) => `<fieldset class="picks"><legend>${title}</legend>${Party.GAMES.filter((g) => g.kind === kind).map((g) => `<label><input type="radio" name="game" value="${g.id}" ${g.id === 'coal' ? 'checked' : ''}>
+                <span><b>${g.icon} ${g.name}</b>${g.how}</span></label>`).join('')}</fieldset>`).join('')}
+            <div class="actions start"><select id="wait" aria-label="Time to join">${[1, 2, 3, 5, 10].map((m) => `<option value="${m}" ${m === 2 ? 'selected' : ''}>Starts in ${m} minute${m > 1 ? 's' : ''}</option>`).join('')}</select>
             <button class="btn">Show the code</button></div></form>`);
         $('host').addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -130,7 +130,7 @@
                 if (app.dataset.key !== key && game.id !== 'freeze') music.tick(step.name === 'ask');
                 view(tone, `<p class="round">Round ${round.n}</p>${html}`, key);
                 moveBar(step, t);
-                if (step.name === 'dance' || (game.id === 'tray' && step.name === 'ask')) music.play(); else music.stop(true);
+                if (step.name === PLAY[game.id].music) music.play(); else music.stop(true);
             } else {
                 music.stop();
                 view('win', '<div class="huge">🏆</div><h1>That was the last round!</h1><p>Still in? Come to the front with your phone.</p>', 'end');
@@ -144,7 +144,7 @@
         return q.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
     }
 
-    // ---------- the movement sensor (Freeze!, Do Not Spill)
+    // ---------- the movement sensor (the games with `sensor`)
 
     const motion = { seen: false, listener: null };
     async function motionOn() {
@@ -188,6 +188,7 @@
 
     const PLAY = {
         freeze: {
+            music: 'dance',
             host: (r, s) => (s === 'dance' ? DANCE : FREEZE),
             phone: (r, s) => { const [tone, html] = s === 'dance' ? DANCE : FREEZE; return { tone, html: html + (s === 'dance' ? LAST : '') }; },
             lost: (r, pick, ui) => (ui.loadedAt > r.at || ui.danced(r) ? '' : 'You did not dance!'),   // opened again during this dance: let it pass
@@ -281,6 +282,7 @@
             safe: (r, pick) => `${pick} wrapped! The next round needs more.`,
         },
         tray: {
+            music: 'ask',
             host: (r, s) => ({ ready: ['wait', `${huge('🍹')}<h1>Phone flat on your open hand</h1><p>Next: ${r.order}</p>`], ask: ['go', `${huge('🍹')}<h1>${r.order}</h1><p>Do not spill!</p>`], answer: ['wait', '<h1>Well done!</h1><p>The next round is stricter.</p>'] })[s],
             phone: (r, s) => (s === 'ready' ? { html: `<h1>Hold it flat</h1><p>Next: ${r.order}</p>${LEVEL}` } : { tone: 'go', html: `<h1 class="question">${r.order}</h1>${LEVEL}` }),
             lost: (r, pick, ui) => (ui.loadedAt > r.at || pick ? '' : 'Your phone did not feel anything.'),
@@ -296,6 +298,71 @@
                 if (s.name !== 'ask' || ui.t < s.at + 1000) return;
                 if (!ui.me.picks[r.n]) ui.pick(r, true);
                 if (ui.often(m.tilt > r.limit, 15)) ui.out(r, 'You spilled it!');
+            },
+        },
+        corners: {
+            music: 'ask',
+            host: (r, s) => (s === 'answer' ? ['stop', `${huge(r.bad.map((i) => Party.CORNERS[i][0]).join(' '))}<h1>${r.bad.map((i) => Party.CORNERS[i][1]).join(' and ')}: out!</h1><p>Everybody else is safe.</p>`]
+                : ['wait', `${huge(Party.CORNERS.map((c) => c[0]).join(' '))}<h1>Go to a corner!</h1><p>${r.bad.length > 1 ? 'Two corners are' : 'One corner is'} unlucky. Tap yours on your phone.</p>${bar}`]),
+            phone: (r, s, ui) => ({ html: `<h1>Which corner?</h1>${options(Party.CORNERS.map((c, i) => [i, `${c[0]} ${c[1]}`]), 'colors plain')}<p>Go and stand there.</p>${bar}`, after: () => ui.pickers(r, Number, false) }),
+            lost: (r, pick) => (pick === undefined ? 'You were in no corner!' : r.bad.includes(pick) ? `The ${Party.CORNERS[pick][1]} corner was unlucky.` : ''),
+            safe: (r) => `${r.bad.map((i) => Party.CORNERS[i][1]).join(' and ')} went out.`,
+        },
+        emoji: {
+            host: (r, s) => (s === 'answer' ? ['stop', `<div class="huge small">${r.text}</div><h1>${r.name}</h1>`] : ['wait', `<div class="huge small">${r.text}</div><h1>Which song or film?</h1>${bar}`]),
+            phone: (r, s, ui) => ({ html: `<div class="huge small">${r.text}</div>${options(Party.shuffle(r.names, ui.mine).map((n) => [n, n]), 'lines')}${bar}`, after: () => ui.pickers(r, String, false) }),
+            lost: (r, pick) => (pick === undefined ? LATE : pick !== r.name ? `It was "${r.name}".` : ''),
+            safe: (r) => `"${r.name}" it was.`,
+        },
+        sleigh: {
+            host: (r, s) => ({ ready: ['wait', `${huge('🛷')}<h1>Get ready</h1><p>Look at your own phone.</p>`], ask: ['go', `${huge('🛷')}<h1>Stop it on the roof!</h1>${bar}`], answer: ['stop', '<h1>Time!</h1><p>The next roof is smaller.</p>'] })[s],
+            phone(r, s, ui) {
+                const pick = ui.me.picks[r.n], sky = (at) => `<div class="sky"><b style="left:${r.from}%;width:${r.width}%"></b><i style="left:${at}%">🛷</i></div>`;
+                if (s === 'ready') return { html: `<h1>Stop it on the roof</h1>${sky(0)}<p>One tap. Get ready!</p>` };
+                if (pick !== undefined) return { html: `<h1>${pick >= r.from && pick <= r.from + r.width ? 'On the roof!' : 'Missed!'}</h1>${sky(pick)}<p>Wait for the others.</p>`, key: 'done' };
+                return {
+                    tone: 'go', html: `<h1>Stop it on the roof</h1>${sky(0)}<button type="button" class="pad" id="pad">Stop!</button>${bar}`,
+                    after() {
+                        const i = app.querySelector('.sky i'), where = () => Party.sleighAt(r, now() - ui.start - r.steps[1].at);
+                        const fly = () => { if (!i.isConnected) return; i.style.left = `${where()}%`; requestAnimationFrame(fly); };
+                        fly();
+                        ui.taps('#pad', () => { if (ui.me.picks[r.n] === undefined) ui.pick(r, where()); });
+                    },
+                };
+            },
+            lost: (r, pick) => (pick === undefined ? LATE : pick < r.from || pick > r.from + r.width ? 'You missed the roof!' : ''),
+            safe: () => 'The next roof is smaller.',
+        },
+        odd: {
+            host: (r, s) => (s === 'answer' ? ['stop', `<h1>Time!</h1>${huge(r.pair[1])}<p>was the odd one out.</p>`] : ['go', `${huge('🔍')}<h1>Find the odd one out</h1><p>On your own phone.</p>${bar}`]),
+            phone(r, s, ui) {
+                if (ui.me.picks[r.n] !== undefined) return { html: `${huge('✋')}<h1>Tapped!</h1>${bar}`, key: 'done' };
+                const n = r.side * r.side, at = Math.floor(ui.mine() * n);
+                return {
+                    html: options(Array.from({ length: n }, (_, i) => { const p = r.pair[i === at ? 1 : 0]; return [p, p]; }), `grid3 side${r.side}`) + bar,
+                    after: () => ui.taps('[data-v]', (b) => { if (ui.me.picks[r.n] === undefined) ui.pick(r, b.dataset.v); }),
+                };
+            },
+            lost: (r, pick) => (pick === undefined ? LATE : pick !== r.pair[1] ? `Wrong one! It was ${r.pair[1]}` : ''),
+            safe: () => 'Sharp eyes! The next one is faster.',
+        },
+        sums: {
+            host: (r, s) => (s === 'answer' ? ['stop', `<h1>${r.text} = ${r.result}</h1>`] : ['wait', `${huge(r.text)}${bar}`]),
+            phone: (r, s, ui) => ({ html: `<h1>${r.text}</h1>${options(Party.shuffle(r.results, ui.mine).map((n) => [n, n]), 'colors plain')}${bar}`, after: () => ui.pickers(r, Number, false) }),
+            lost: (r, pick) => (pick === undefined ? LATE : pick !== r.result ? `${r.text} = ${r.result}` : ''),
+            safe: (r) => `${r.text} = ${r.result}`,
+        },
+        shake: {
+            music: 'ask',
+            host: (r, s) => ({ ready: ['wait', `${huge(r.need)}<h1>shakes this time</h1><p>Hold your phone tight!</p>`], ask: ['go', `${huge('🌨️')}<h1>Shake, shake, shake!</h1>${bar}`], answer: ['stop', `<h1>Stop!</h1><p>Fewer than ${r.need}? You are out.</p>`] })[s],
+            phone: (r, s, ui) => (s === 'ready' ? { html: `${huge(r.need)}<h1>shakes</h1><p>Hold your phone tight!</p>` }
+                : { tone: 'go', html: `${huge('🌨️')}<h1><span id="count">${ui.me.picks[r.n] ?? 0}</span> of ${r.need}</h1>${bar}` }),
+            lost: (r, pick = 0, ui) => (ui.loadedAt > r.at || pick >= r.need ? '' : `You shook it ${pick} of ${r.need} times.`),
+            safe: (r) => `More than ${r.need} next time!`,
+            move(m, r, s, ui) {
+                if (!ui.peak(m.move) || s.name !== 'ask') return;
+                ui.pick(r, (ui.me.picks[r.n] ?? 0) + 1);
+                if ($('count')) $('count').textContent = ui.me.picks[r.n];
             },
         },
     };
@@ -324,7 +391,7 @@
     function play({ code, game, start }, me) {
         const list = Party.rounds(game.id, code), rules = PLAY[game.id];
         const dance = { n: 0, sum: 0, count: 0 };
-        let hits = 0;
+        let hits = 0, high = false;
         const save = () => store.save('party', me);
         me.seed ??= Math.floor(Math.random() * 1e9);
         save(); keepAwake();
@@ -361,6 +428,8 @@
                 if (ui.t > r.at + 1000) { dance.sum += move; dance.count++; }
             },
             danced: (r) => dance.n === r.n && dance.count > 0 && dance.sum / dance.count >= DANCE_MIN,
+            /** true once for every hard shake: the phone must come nearly to rest in between */
+            peak(move) { if (move < 6) high = false; else if (move > 12 && !high) return high = true; return false; },
             /** true once `bad` came `limit` readings more often than not: one jolt is not enough */
             often(bad, limit) { hits = bad ? hits + 1 : Math.max(0, hits - 1); return hits >= limit; },
         };
