@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Connect Four · Family Game Night</title>
+    <meta name="description" content="Simple games for the whole family: no sign-up, no downloads.">
+    <link rel="stylesheet" href="../assets/style.css">
+    <link rel="stylesheet" href="../assets/dark.css">
+    <script src="../assets/js/theme.js"></script>
+    <link rel="icon" href="../assets/img/icon-192.png">
+    <link rel="manifest" href="../manifest.webmanifest">
+    <link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
+    <meta name="theme-color" content="#e85f3d">
+    <script defer src="../assets/js/install.js" data-sw="../sw.js" data-scope="../"></script>
+</head>
+<body>
+<header class="topbar">
+    <a class="brand" href="../">🎲 Family Game Night</a>
+    <div class="topbar-right">
+        <a class="btn btn-ghost" href="../">← All games</a>
+        <span data-theme-toggle></span>
+    </div>
+</header>
+<main class="container">
+<div class="card game-panel">
+    <h1>🔴 Connect Four 🟡</h1>
+    <noscript><p class="status lose">This game needs JavaScript. Please turn it on in your browser.</p></noscript>
+    <div class="scoreboard">
+        <div class="score"><span class="dot p1"></span> Red<b id="score-1">0</b></div>
+        <div class="score"><span class="dot p2"></span> Yellow<b id="score-2">0</b></div>
+    </div>
+
+    <p class="status" id="status" aria-live="polite"><span id="dot"></span> <span id="message"></span></p>
+    <div class="c4-board" id="board"></div>
+
+    <div class="actions">
+        <button class="btn btn-secondary" type="button" id="again">Restart round</button>
+        <button class="btn btn-ghost" type="button" id="reset">Reset scores</button>
+    </div>
+</div>
+</main>
+<footer class="footer">Have fun together!</footer>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/connect4.js"></script>
+</body>
+</html>

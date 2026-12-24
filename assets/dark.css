@@ -1,0 +1,32 @@
+/* Dark mode: loaded after style.css, switched by assets/js/theme.js. Screen only: print stays black on white. */
+@media screen {
+:root[data-theme=dark] { color-scheme: dark; }
+
+/* ---- assets/style.css */
+html[data-theme=dark] { --bg: #211b12; --surface: #202327; --text: #d3d2da; --muted: #b2b2b9; --border: #483d2f; }
+:where([data-theme=dark]) body { background: #211b12; color: #d3d2da; }
+:where([data-theme=dark]) .topbar { background: #202327; }
+:where([data-theme=dark]) .footer { color: #b2b2b9; }
+:where([data-theme=dark]) .hero p { color: #b2b2b9; }
+:where([data-theme=dark]) .card { background: #202327; }
+:where([data-theme=dark]) .game-card p { color: #b2b2b9; }
+:where([data-theme=dark]) .tag { background: #241913; }
+:where([data-theme=dark]) .status.win { color: #89e0b2; }
+:where([data-theme=dark]) .btn-ghost { color: #d3d2da; }
+:where([data-theme=dark]) .btn-ghost:hover { background: #241913; }
+:where([data-theme=dark]) .score { background: #241913; }
+:where([data-theme=dark]) .ttt-cell { background: #202327; }
+:where([data-theme=dark]) .ttt-cell.highlight { background: #19231e; }
+:where([data-theme=dark]) .c4-col button:not(:disabled):hover .c4-slot.empty { background: #151927; }
+:where([data-theme=dark]) .c4-slot { background: #202327; }
+:where([data-theme=dark]) .c4-slot.highlight { box-shadow: 0 0 0 4px #202327 inset, 0 0 0 3px var(--green); }
+:where([data-theme=dark]) .mem-card.open, :where([data-theme=dark]) .mem-card.matched { background: #202327; }
+:where([data-theme=dark]) .mem-card.matched { background: #19231e; }
+:where([data-theme=dark]) .letters button { background: #202327; }
+:where([data-theme=dark]) .letters button:hover:not(:disabled) { background: #241913; }
+:where([data-theme=dark]) .letters button.hit { background: #19231e; color: #89e0b2; }
+:where([data-theme=dark]) .letters button.miss { background: #231515; }
+:where([data-theme=dark]) .hint { color: #b2b2b9; }
+:where([data-theme=dark]) .history li { background: #1e1d1b; }
+:where([data-theme=dark]) .rps-choices button { background: #202327; }
+}
