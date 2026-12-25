@@ -1,11 +1,10 @@
-/* Party games. The 5-character code holds the game and its start time, and is also the seed of every random choice, so all phones
+/* Party games. The 6-digit code holds the game and its start time, and is also the seed of every random choice, so all phones
    with the same code work out the same rounds by themselves, in time with each other. There is no limit to the number of players.
    (Names, who is out and an earlier start travel through a database: party-live.js.)
    No page code in here (tests load it in Node). */
 const Party = (() => {
     'use strict';
-    const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';   // no I, L, O, U
-    const SLOT = 10000, SLOTS = 16384;   // the start time in steps of 10 s; the code repeats after about 45 hours
+    const SLOT = 10000, SLOTS = 3125;   // the start time in steps of 10 s; the code repeats after 8 hours and 40 minutes
     const GAMES = [
         { id: 'freeze', kind: 'move', icon: '⛄', name: 'Freeze!', how: 'Hold your phone and dance. When the music stops, freeze! Your phone feels it when you move, and when you do not dance.', sensor: true },
         { id: 'coal', kind: 'luck', icon: '🎁', name: 'Naughty or Nice', how: 'Pick one of three presents each round. One hides coal: whoever picked it is out. Pure luck.' },
@@ -32,6 +31,33 @@ const Party = (() => {
         { id: 'missing', kind: 'brain', icon: '❓', name: 'What Is Missing?', how: 'Look at the pictures well. Then one of them is gone. Which one?' },
         { id: 'words', kind: 'brain', icon: '🔤', name: 'Mixed-Up Words', how: 'The letters of a Christmas word are mixed up. Which word is it?' },
     ];
+    // The tutorial: three short steps of each game. The third word is the step of a round in which it flashes again, in round 1.
+    const STEPS = {
+        freeze: [['💃', 'Dance while the music plays', 'dance'], ['⛄', 'Music stops: freeze!', 'freeze'], ['❌', 'You move, or never danced: out']],
+        coal: [['🎁', 'Three presents, one hides coal'], ['👆', 'Tap one present', 'ask'], ['❌', 'You picked the coal: out']],
+        quick: [['👀', 'Remember the picture', 'ready'], ['⚡', 'Find it and tap it, fast', 'ask'], ['❌', 'Wrong or late: out']],
+        quiz: [['📖', 'Read the sentence'], ['👆', 'Tap True or False', 'ask'], ['❌', 'Wrong or late: out']],
+        says: [['📣', 'Tap only if "Santa says"', 'ask'], ['🤫', 'Anybody else says it: do not tap'], ['❌', 'Fooled or late: out']],
+        list: [['👀', 'Remember the pictures in order', 'show'], ['👆', 'Tap them in the same order', 'ask'], ['❌', 'One mistake, or late: out']],
+        clock: [['🔢', 'See how many seconds', 'ready'], ['🤫', 'Count in your head, then tap'], ['❌', 'Too early or too late: out']],
+        santa: [['👀', 'Watch your phone', 'ready'], ['🎅', 'Tap only when Santa appears', 'ask'], ['❌', 'Tapped too soon, or slow: out']],
+        wrap: [['🖐️', 'Get your fingers ready', 'ready'], ['🎀', 'Tap, tap, tap, as fast as you can', 'ask'], ['❌', 'Not enough taps: out']],
+        tray: [['🍹', 'Lay the phone flat on your hand', 'ready'], ['🕺', 'Do what it says, keep it flat', 'ask'], ['❌', 'You tilt it too much: out']],
+        corners: [['🏃', 'Go to a corner of the room'], ['👆', 'Tap your corner', 'ask'], ['❌', 'An unlucky corner: out']],
+        emoji: [['🎬', 'Look at the pictures'], ['👆', 'Tap the right song or film', 'ask'], ['❌', 'Wrong or late: out']],
+        sleigh: [['🛷', 'Watch the sleigh fly', 'ready'], ['👆', 'Tap when it is over the roof', 'ask'], ['❌', 'You miss the roof: out']],
+        odd: [['🔍', 'One picture is different'], ['👆', 'Find it and tap it', 'ask'], ['❌', 'Wrong or late: out']],
+        sums: [['🧮', 'Work out the sum'], ['👆', 'Tap the answer', 'ask'], ['❌', 'Wrong or late: out']],
+        shake: [['✊', 'Hold your phone tight', 'ready'], ['🌨️', 'Shake it, shake it!', 'ask'], ['❌', 'Not enough shakes: out']],
+        rps: [['✊', 'Rock, paper or scissors?'], ['👆', 'Tap your hand', 'ask'], ['❌', 'Santa beats you: out']],
+        higher: [['🎲', 'See the number'], ['👆', 'Next one higher or lower? Tap', 'ask'], ['❌', 'Wrong or late: out']],
+        ink: [['🎨', 'Read what to tap: PAINT or WORD'], ['👆', 'Tap that colour', 'ask'], ['❌', 'Wrong or late: out']],
+        count: [['👀', 'Count the pictures, fast', 'show'], ['👆', 'Tap how many there were', 'ask'], ['❌', 'Wrong or late: out']],
+        light: [['🟢', 'Green light: tap, tap, tap!'], ['🛑', 'Red light: do not touch!', 'ready'], ['❌', 'Tap on red, or too few steps: out']],
+        whack: [['🧺', 'Gifts pop up on your phone', 'ready'], ['🎁', 'Tap the gifts, not the bombs', 'ask'], ['❌', 'A bomb, or too few gifts: out']],
+        missing: [['👀', 'Remember the pictures', 'show'], ['👆', 'Tap the one that is gone', 'ask'], ['❌', 'Wrong or late: out']],
+        words: [['🔤', 'The letters are mixed up'], ['👆', 'Tap the right word', 'ask'], ['❌', 'Wrong or late: out']],
+    };   // (Secret Seconds must not flash while the players count: it flashes once a second)
     const KINDS = { luck: '🍀 Pure luck: big crowds', move: '🕺 Get moving', speed: '⚡ Fast fingers', brain: '🧠 Use your head' };
     const PRESENTS = ['🎁', '🧦', '🎄'];
     const PICTURES = ['🎄', '🎅', '🦌', '⛄', '🎁', '🔔', '⭐', '🍪', '🧦', '🕯️', '❄️', '🧣', '🍬', '🛷', '👼', '🧤'];
@@ -94,26 +120,26 @@ const Party = (() => {
         return a;
     }
 
-    /** The 5th character: a code with one wrong character is refused, instead of being another game. */
-    const checkLetter = (code) => ALPHABET[[1, 3, 5, 7].reduce((v, w, i) => v + w * ALPHABET.indexOf(code[i]), 11) % 32];
+    // H. Michael Damm's check digit: one wrong digit, or two swapped ones, is always noticed, instead of being another game
+    const DAMM = ['0317598642', '7092154863', '4206871359', '1750983426', '6123045978', '3674209581', '5869720134', '8945362017', '9438617205', '2581436790'];
+    const checkDigit = (digits) => [...digits].reduce((row, d) => +DAMM[row][d], 0);
 
     /** The code of `gameId` starting at about `start` (ms); the real start is decode(code).start. */
-    function encode(gameId, start, salt = Math.floor(Math.random() * 2)) {
-        // 5 bits: the game (at most 32), 14: the start, 1: chance
-        const n = GAMES.findIndex((g) => g.id === gameId) * 32768 + (Math.ceil(start / SLOT) % SLOTS) * 2 + salt;
-        const code = [15, 10, 5, 0].map((b) => ALPHABET[(n >> b) & 31]).join('');
-        return code + checkLetter(code);
+    function encode(gameId, start) {
+        // five digits: the game (32 at most) and the start; then the check digit
+        const n = GAMES.findIndex((g) => g.id === gameId) * SLOTS + Math.ceil(start / SLOT) % SLOTS, digits = String(n).padStart(5, '0');
+        return digits + checkDigit(digits);
     }
     /** { code, game, start } of a typed or scanned code (the start nearest to `now`), or null when it is not a code. */
     function decode(text, now) {
-        const code = String(text).toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
-        if (code.length !== 5 || [...code].some((c) => !ALPHABET.includes(c)) || code[4] !== checkLetter(code)) return null;
-        const n = [...code.slice(0, 4)].reduce((v, c) => v * 32 + ALPHABET.indexOf(c), 0);
-        if (!GAMES[n >> 15]) return null;
-        const slot = (n >> 1) & (SLOTS - 1), cur = Math.round(now / SLOT);
+        const code = String(text).replace(/[\s.-]/g, '');
+        if (!/^[0-9]{6}$/.test(code) || checkDigit(code)) return null;
+        const n = +code.slice(0, 5), game = GAMES[Math.floor(n / SLOTS)];
+        if (!game) return null;
+        const slot = n % SLOTS, cur = Math.round(now / SLOT);
         let diff = (slot - cur) % SLOTS;
         if (diff > SLOTS / 2) diff -= SLOTS; else if (diff < -SLOTS / 2) diff += SLOTS;
-        return { code, game: GAMES[n >> 15], start: (cur + diff) * SLOT };
+        return { code, game, start: (cur + diff) * SLOT };
     }
 
     /**
@@ -253,6 +279,6 @@ const Party = (() => {
         const round = list.find((r) => t >= r.at && t < r.end);
         return round ? { round, step: round.steps.find((s) => t < s.end) } : null;
     }
-    return { ALPHABET, GAMES, KINDS, CORNERS, PAIRS, EMOJI, PRESENTS, PICTURES, COLORS, LIST, WORDS, QUIZ, random, shuffle, encode, decode, rounds, pictures, sleighAt, isRed, at };
+    return { GAMES, STEPS, KINDS, CORNERS, PAIRS, EMOJI, PRESENTS, PICTURES, COLORS, LIST, WORDS, QUIZ, random, shuffle, encode, decode, rounds, pictures, sleighAt, isRed, at };
 })();
 if (typeof module !== 'undefined') module.exports = Party;

@@ -14,7 +14,7 @@
 .stage p { margin: 0; font-size: clamp(1.1rem, 3.2vmin, 2rem); max-width: 32em; }
 .stage .round { font-weight: 700; opacity: .85; }
 .stage .huge { font-size: clamp(5rem, 26vmin, 15rem); line-height: 1.1; }
-.stage .code { font: 800 clamp(3rem, 14vmin, 9rem)/1 Consolas, monospace; letter-spacing: .08em; }
+.stage .code { white-space: nowrap; font: 800 clamp(3rem, 12vmin, 7.4rem)/1 Consolas, monospace; letter-spacing: .08em; }
 .stage a, .stage > button, .foot button { color: #fff; background: rgba(0, 0, 0, .25); border: 1px solid rgba(255, 255, 255, .5); border-radius: 10px; padding: 10px 16px; font-size: 1rem; font-weight: 600; font-family: inherit; text-decoration: none; cursor: pointer; }
 .stage .bar { width: min(90vw, 40rem); height: 14px; border-radius: 7px; background: rgba(0, 0, 0, .3); overflow: hidden; }
 .stage .bar i { display: block; height: 100%; width: 100%; background: #fff; }
@@ -34,6 +34,9 @@
 .colors [data-v=Blue] { background: #1565c0; } .colors [data-v=Yellow] { background: #ffd54a; color: #2b2a33; }
 .colors button:disabled:not([aria-pressed=true]) { opacity: .35; }
 .pad { width: min(80vw, 50vh); aspect-ratio: 1; border: 6px solid #fff; border-radius: 50%; background: rgba(0, 0, 0, .25); color: #fff; font: inherit; font-size: 2.6rem; font-weight: 800; cursor: pointer; touch-action: none; }
+.stage > button.begin { background: #ffd54a; color: #2b2a33; border: 0; border-radius: 14px; font-size: clamp(1.2rem, 3.6vmin, 2.2rem); font-weight: 800; }
+.stage:not(:has(.foot)) { padding-bottom: 24px; }
+@media (max-height: 600px) { .stage { gap: 8px; padding-top: 12px; } }
 .stage > button.pad { border: 6px solid #fff; border-radius: 50%; font-size: 2.6rem; }
 .stage > button.pad.all { font-size: min(36vw, 24vh); }
 .pad:active { background: rgba(255, 255, 255, .3); }
@@ -64,7 +67,7 @@
 .stage .bar, .choices, .grid3, .grid4, .colors, .lines { max-width: 100%; }
 
 .lobby { flex-flow: row wrap; gap: 5vmin; }
-.lobby > div:nth-child(2) { display: flex; flex-direction: column; gap: 14px; max-width: 34rem; }
+.lobby > div:nth-child(2) { display: flex; flex-direction: column; gap: 12px; max-width: 34rem; }
 .qr { width: min(80vw, 60vh); background: #fff; border-radius: 16px; overflow: hidden; }
 .qr svg { display: block; width: 100%; height: auto; }
 .foot { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; padding: 8px 12px; background: rgba(0, 0, 0, .3); }
@@ -84,6 +87,7 @@
 .party-banner > div { flex: 1; }
 @media (max-width: 520px) { .party-banner { flex-direction: column; align-items: flex-start; gap: 8px; } }
 
+.stage .code i { margin-left: .3em; font-style: normal; }
 .begin { align-self: center; padding: 16px 34px; border: 0; border-radius: 14px; background: #ffd54a; color: #2b2a33; font: inherit; font-size: clamp(1.2rem, 3.6vmin, 2.2rem); font-weight: 800; cursor: pointer; }
 .begin:disabled { background: rgba(255, 255, 255, .25); color: #fff; cursor: default; }
 .begin[hidden] { display: none; }
@@ -108,3 +112,10 @@ body:has(> .tube:not([hidden])) .lobby h1 { font-size: min(4vw, 9vh); }
 }
 #tube-row { margin-top: 12px; }
 #tube-row input { width: 100%; box-sizing: border-box; }
+
+/* the tutorial. It pulses once a second: more than three flashes a second can cause seizures */
+.teach { display: flex; gap: .6em; align-items: center; justify-content: center; align-self: center; box-sizing: border-box; width: min(100%, 34rem); min-height: 3.7em; padding: 4px 14px; border: 3px solid #ffd54a; border-radius: 16px; background: rgba(0, 0, 0, .3); font-size: clamp(1.1rem, 3.2vmin, 2rem); line-height: 1.25; text-align: left; animation: flash 1s ease-in-out infinite; }
+.teach span { font-size: 2em; line-height: 1.1; }
+.stage .now { padding: 6px 16px; border-radius: 12px; background: #ffd54a; color: #2b2a33; font-weight: 800; animation: flash 1s ease-in-out infinite; }
+@keyframes flash { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .teach, .stage .now { animation: none; } }
