@@ -123,7 +123,7 @@
                 if (app.dataset.key !== key && game.id !== 'freeze') Music.tick(step.name === 'ask');
                 view(tone, `<p class="round">Round ${round.n}</p>${html}`, key);
                 moveBar(step, t);
-                const bpm = Math.min(144, 122 + 2 * round.n);   // faster as fewer are left
+                const bpm = Math.min(152, 138 + round.n);   // faster as fewer are left
                 if (cue ? step.name === cue : background && !(game.id === 'clock' && step.name !== 'answer')) Music.play(cue || step.name === 'ask' ? 'full' : 'soft', bpm);
                 else Music.stop(!!cue);   // Secret Seconds: a beat would do the counting
             } else {

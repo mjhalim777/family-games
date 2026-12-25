@@ -16,7 +16,7 @@ only the counting stops. Each phone judges its own player, so a very determined 
 To add a party game: its rounds in `party-core.js` (`GAMES`, `rounds`), its screens in `PLAY` in `party.js`. All 16 places in the code
 are taken: one more needs a bit from the start time (`SLOTS`), or takes the place of a game.
 
-Music: `assets/js/party-music.js`, a small synthesizer (no sound files) that plays old carols as dance music on the host's screen.
+Music: `assets/js/party-music.js`, a small synthesizer (no sound files) that plays old carols as budots on the host's screen.
 
 QR codes: `assets/js/vendor/qrcode.js`, qrcode-generator 1.4.4 by Kazuhiko Arase (MIT licence).
 
