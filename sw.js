@@ -1,7 +1,7 @@
 /* Family Game Night service worker: makes the site installable and playable offline. The network comes first, so an update
    shows within minutes; the saved copy is used only when there is no connection. Adding a file to the site? Add it to FILES too.
    Cache names start with "family-games-" because other sites on the same github.io address share the cache storage. */
-const PREFIX = 'family-games-', CACHE = PREFIX + 'v9';
+const PREFIX = 'family-games-', CACHE = PREFIX + 'v10';
 const GAMES = ['tictactoe', 'connect4', 'memory', 'hangman', 'guess', 'rps'];
 const FILES = ['./', 'manifest.webmanifest', 'assets/style.css', 'assets/dark.css', 'assets/party.css', 'assets/js/theme.js', 'assets/js/install.js', 'assets/js/store.js',
     'assets/img/icon-192.png', 'assets/img/icon-512.png', 'assets/img/apple-touch-icon.png',

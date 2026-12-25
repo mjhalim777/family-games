@@ -78,7 +78,7 @@
 
     function hostForm() {
         plain(`<h1>🎅 Host a game</h1><p class="hint">Use a laptop, TV or tablet that everyone can see and hear.</p>
-            <form id="host">${Object.entries(Party.KINDS).map(([kind, title]) => `<fieldset class="picks"><legend>${title}</legend>${Party.GAMES.filter((g) => g.kind === kind).map((g) => `<label><input type="radio" name="game" value="${g.id}" ${g.id === 'coal' ? 'checked' : ''}>
+            <form id="host"><fieldset class="picks"><label><input type="radio" name="game" value="any"><span><b>🎁 Surprise me</b>Any game that works without the movement sensor.</span></label></fieldset>${Object.entries(Party.KINDS).map(([kind, title]) => `<fieldset class="picks"><legend>${title}</legend>${Party.GAMES.filter((g) => g.kind === kind).map((g) => `<label><input type="radio" name="game" value="${g.id}" ${g.id === 'coal' ? 'checked' : ''}>
                 <span><b>${g.icon} ${g.name}</b>${g.how}</span></label>`).join('')}</fieldset>`).join('')}
             <div class="actions start"><select id="wait" aria-label="Time to join"><option value="30">Starts when I tap Start</option>${[1, 2, 3, 5, 10].map((m) => `<option value="${m}">Starts in ${m} minute${m > 1 ? 's' : ''}</option>`).join('')}</select>
             <select id="style" aria-label="Music">${Object.entries(STYLES).map(([v, label]) => `<option value="${v}" ${v === musicChoice() ? 'selected' : ''}>🎵 Music: ${label}</option>`).join('')}</select>
@@ -93,7 +93,9 @@
             e.preventDefault();
             Music.on(); store.save('music', style.value);
             if (style.value === 'youtube') store.save('youtube', link.value.trim());
-            const game = new FormData(e.target).get('game'), wait = $('wait').value * 60000;
+            const picked = new FormData(e.target).get('game'), last = store.load('last-game', (v) => typeof v === 'string');
+            const game = picked === 'any' ? pickOne(Party.GAMES.filter((g) => !g.sensor && g.id !== last)).id : picked, wait = $('wait').value * 60000;
+            store.save('last-game', game);
             e.target.querySelector('.btn').disabled = true;
             await syncClock();
             location.hash = 'host-' + Party.encode(game, now() + wait);
@@ -155,7 +157,7 @@
                 const s = Math.ceil(-t / 1000);
                 if (s <= 5 && s !== ticked) { ticked = s; Music.tick(false); }
             } else if (cur) {
-                const { round, step } = cur, [tone, html] = PLAY[game.id].host(round, step.name), key = `${round.n} ${step.name}`;
+                const { round, step } = cur, [tone, html, part = ''] = PLAY[game.id].host(round, step.name, t - step.at), key = `${round.n} ${step.name}${part}`;
                 if (app.dataset.key !== key && game.id !== 'freeze') Music.tick(step.name === 'ask');
                 view(tone, `<p class="round">Round ${round.n}</p>${html}`, key);
                 moveBar(step, t);
@@ -304,7 +306,7 @@
     }
 
     // ---------- the games: one entry each
-    //   host(round, step)          [tone, html] of the big screen
+    //   host(round, step, t)       [tone, html] of the big screen; a third text, starting with a blank, when it changes during the step (t: ms into it)
     //   phone(round, step, ui)     { html, tone?, key?, after? } of a player still in; `key` changes when the html must be drawn again,
     //                              `after` runs once it is on the page (the answer step has a view of its own: safe)
     //   lost(round, pick, ui)      why this player is out, '' = still in; called when the answer comes
@@ -312,7 +314,9 @@
 
     const huge = (x) => `<div class="huge">${x}</div>`;
     const options = (list, cls) => `<div class="${cls}">${list.map(([v, label]) => `<button type="button" data-v="${v}">${label}</button>`).join('')}</div>`;
-    const LATE = 'Too late!';
+    const LATE = 'Too late!', HANDS = ['✊', '✋', '✌️'];   // each is beaten by the next one
+    const painted = (r) => `<div class="painted ${r.ink}">${r.word}</div>`;
+    const field = (r) => `<div class="field">${r.field.map((p) => `<span style="left:${p.x}%;top:${p.y}%">${p.who}</span>`).join('')}</div>`;
     const DANCE = ['go', huge('🕺💃') + '<h1>Dance!</h1>'], FREEZE = ['stop', huge('⛄') + '<h1>Freeze!</h1>'];
     const seconds = (ms) => (ms / 1000).toFixed(2);
 
@@ -494,6 +498,84 @@
                 ui.pick(r, (ui.me.picks[r.n] ?? 0) + 1);
                 if ($('count')) $('count').textContent = ui.me.picks[r.n];
             },
+        },
+        rps: {
+            host: (r, s) => (s === 'answer' ? ['stop', `<h1>Santa has</h1>${huge(HANDS[r.santa])}<p>${HANDS[(r.santa + 2) % 3]} is out.</p>`] : ['wait', `${huge(HANDS.join(' '))}<h1>Beat Santa!</h1><p>Lose and you are out. A draw is safe.</p>${bar}`]),
+            phone: (r, s, ui) => ({ html: `<h1>Beat Santa!</h1>${options(HANDS.map((h, i) => [i, h]), 'choices')}<p>A draw is safe.</p>${bar}`, after: () => ui.pickers(r, Number, false) }),
+            lost: (r, pick) => (pick === undefined ? LATE : pick === (r.santa + 2) % 3 ? `Santa's ${HANDS[r.santa]} beats your ${HANDS[pick]}.` : ''),
+            safe: (r, pick) => (pick === r.santa ? `A draw: ${HANDS[pick]} and ${HANDS[pick]}.` : `Your ${HANDS[pick]} beats Santa's ${HANDS[r.santa]}!`),
+        },
+        higher: {
+            host: (r, s) => (s === 'answer' ? ['stop', `<h1>${r.to > r.from ? '⬆️ Higher!' : '⬇️ Lower!'}</h1>${huge(r.to)}<p>It was ${r.from}.</p>`] : ['wait', `${huge(r.from)}<h1>Will the next be higher or lower?</h1><p>From 1 to 100</p>${bar}`]),
+            phone: (r, s, ui) => ({ html: `${huge(r.from)}${options([[true, '⬆️ Higher'], [false, '⬇️ Lower']], 'choices words')}<p>The next number, from 1 to 100</p>${bar}`, after: () => ui.pickers(r, (v) => v === 'true', false) }),
+            lost: (r, pick) => (pick === undefined ? LATE : pick !== r.to > r.from ? `It was ${r.to}.` : ''),
+            safe: (r) => `It was ${r.to}.`,
+        },
+        ink: {
+            host: (r, s) => (s === 'answer' ? ['stop', `<h1>${r.right}!</h1><p>The ${r.byInk ? 'paint' : 'word'} was asked.</p>`] : ['wait', `<h1>${r.byInk ? '🎨 Tap the PAINT' : '📖 Tap the WORD'}</h1>${painted(r)}${bar}`]),
+            phone: (r, s, ui) => ({ html: `<h1 class="question">${r.byInk ? '🎨 Tap the PAINT' : '📖 Tap the WORD'}</h1>${painted(r)}${options(Party.shuffle(Party.COLORS, ui.mine).map((c) => [c, c]), 'colors plain')}${bar}`, after: () => ui.pickers(r, String, true) }),
+            lost: (r, pick) => (pick === undefined ? LATE : pick !== r.right ? `The ${r.byInk ? 'paint' : 'word'} was ${r.right}.` : ''),
+            safe: () => 'The next one is faster.',
+        },
+        count: {
+            host: (r, s) => ({ show: ['wait', `<h1>How many ${r.what}?</h1>${field(r)}`], ask: ['wait', `<h1>How many ${r.what} were there?</h1>${bar}`], answer: ['stop', `${huge(r.count)}<h1>${r.what}</h1>`] })[s],
+            phone: (r, s, ui) => (s === 'show' ? { html: `<h1 class="question">How many ${r.what}?</h1>${field(r)}` }
+                : { html: `<h1 class="question">How many ${r.what} were there?</h1>${options([...r.answers].sort((a, b) => a - b).map((n) => [n, n]), 'colors plain')}${bar}`, after: () => ui.pickers(r, Number, false) }),
+            lost: (r, pick) => (pick === undefined ? LATE : pick !== r.count ? `There were ${r.count}.` : ''),
+            safe: (r) => `${r.count} ${r.what} it was.`,
+        },
+        light: {
+            host(r, s, t) {
+                if (s !== 'ask') return s === 'ready' ? ['wait', `${huge('🚦')}<h1>${r.need} steps this time</h1><p>One tap is one step. Never on red!</p>`] : ['stop', `<h1>Stop!</h1><p>Fewer than ${r.need} steps, or a tap on red? You are out.</p>`];
+                const red = Party.isRed(r, t);
+                return [red ? 'stop' : 'go', `${huge(red ? '🛑' : '🟢')}<h1>${red ? 'Red light!' : 'Green light!'}</h1>${bar}`, red ? ' red' : ' green'];
+            },
+            phone(r, s, ui) {
+                if (s === 'ready') return { html: `${huge('🚦')}<h1>${r.need} steps</h1><p>One tap is one step. Never on red!</p>` };
+                const steps = () => ui.me.picks[r.n] ?? 0;
+                if (steps() < 0) return { tone: 'stop', html: `${huge('🙈')}<h1>You moved on red!</h1>`, key: 'moved' };
+                const red = Party.isRed(r, ui.t - ui.step.at);
+                return {
+                    tone: red ? 'stop' : 'go', key: red ? 'red' : 'green',
+                    html: `<button type="button" class="pad" id="pad">${red ? '🛑 Stop!' : 'Go!'}</button><h1><span id="count">${steps()}</span> of ${r.need}</h1>${bar}`,
+                    after: () => ui.taps('#pad', () => {
+                        const t = now() - ui.start - ui.step.at;
+                        if (t >= r.steps[1].end - r.steps[1].at || steps() < 0) return;
+                        if (Party.isRed(r, t)) { if (Party.isRed(r, t - 350)) ui.pick(r, -1); return; }   // a moment to react
+                        ui.pick(r, steps() + 1); $('count').textContent = steps();
+                    }),
+                };
+            },
+            lost: (r, pick = 0) => (pick < 0 ? 'You moved on red!' : pick < r.need ? `You took ${pick} of ${r.need} steps.` : ''),
+            safe: (r, pick) => `${pick} steps! The next round is harder.`,
+        },
+        whack: {
+            host: (r, s) => ({ ready: ['wait', `${huge('🧺')}<h1>Catch ${r.need} gifts</h1><p>Do not touch the 💣!</p>`], ask: ['go', `${huge('🎁💣')}<h1>Catch ${r.need} gifts!</h1><p>On your own phone.</p>${bar}`], answer: ['stop', `<h1>Time!</h1><p>Fewer than ${r.need}, or a bomb? You are out.</p>`] })[s],
+            phone(r, s, ui) {
+                if (s === 'ready') return { html: `${huge('🧺')}<h1>Catch ${r.need} gifts</h1><p>Do not touch the 💣!</p>` };
+                const got = ui.me.picks[r.n] ?? [], t = ui.t - ui.step.at;
+                if (got.includes(-1)) return { tone: 'stop', html: `${huge('💥')}<h1>That was a bomb!</h1>`, key: 'boom' };
+                const here = r.pops.map((p, i) => ({ ...p, i })).filter((p) => t >= p.at && t < p.end && !got.includes(p.i)), cells = Array.from({ length: 12 }, (_, c) => here.find((p) => p.cell === c));
+                return {
+                    html: `<h1>${got.length} of ${r.need}</h1>${options(cells.map((p) => [p ? p.i : '', p ? (p.bomb ? '💣' : '🎁') : '']), 'grid3 catch')}${bar}`, key: `${here.map((p) => p.i)}/${got.length}`,
+                    after: () => ui.taps('[data-v]:not([data-v=""])', (b) => { const i = +b.dataset.v, caught = ui.me.picks[r.n] ?? []; if (!caught.includes(i)) ui.pick(r, [...caught, r.pops[i].bomb ? -1 : i]); }),
+                };
+            },
+            lost: (r, pick = []) => (pick.includes(-1) ? 'You touched a bomb!' : pick.length < r.need ? `You caught ${pick.length} of ${r.need}.` : ''),
+            safe: (r, pick) => `${pick.length} caught! The next round is faster.`,
+        },
+        missing: {
+            host: (r, s) => ({ show: ['wait', `<h1>Look well!</h1><div class="row">${r.all.join(' ')}</div>`], ask: ['wait', `<h1>Which one is gone?</h1><div class="row">${r.left.join(' ')}</div>${bar}`], answer: ['stop', `${huge(r.gone)}<h1>was gone!</h1>`] })[s],
+            phone: (r, s, ui) => (s === 'show' ? { html: `<h1>Look well!</h1><div class="row">${r.all.join(' ')}</div>` }
+                : { html: `<h1 class="question">Which one is gone?</h1><div class="row">${r.left.join(' ')}</div>${options(Party.shuffle(r.answers, ui.mine).map((p) => [p, p]), 'grid4')}${bar}`, after: () => ui.pickers(r, String, false) }),
+            lost: (r, pick) => (pick === undefined ? LATE : pick !== r.gone ? `It was ${r.gone}` : ''),
+            safe: (r) => `${r.gone} was gone.`,
+        },
+        words: {
+            host: (r, s) => (s === 'answer' ? ['stop', `<h1>${r.word}</h1>`] : ['wait', `<h1 class="letters">${r.letters}</h1><p>Which word is it?</p>${bar}`]),
+            phone: (r, s, ui) => ({ html: `<h1 class="letters">${r.letters}</h1>${options(Party.shuffle(r.words, ui.mine).map((w) => [w, w]), 'lines')}${bar}`, after: () => ui.pickers(r, String, false) }),
+            lost: (r, pick) => (pick === undefined ? LATE : pick !== r.word ? `It was ${r.word}.` : ''),
+            safe: (r) => `${r.word} it was.`,
         },
     };
 
