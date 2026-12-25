@@ -76,6 +76,10 @@
 .party-banner > div { flex: 1; }
 @media (max-width: 520px) { .party-banner { flex-direction: column; align-items: flex-start; gap: 8px; } }
 
+.begin { align-self: center; padding: 16px 34px; border: 0; border-radius: 14px; background: #ffd54a; color: #2b2a33; font: inherit; font-size: clamp(1.2rem, 3.6vmin, 2.2rem); font-weight: 800; cursor: pointer; }
+.begin:disabled { background: rgba(255, 255, 255, .25); color: #fff; cursor: default; }
+.begin[hidden] { display: none; }
+
 /* the live count: on the host's screen above the game, on phones a line of text */
 .board { position: fixed; inset: 0 0 auto; z-index: 11; display: flex; flex-wrap: wrap; gap: 6px 28px; align-items: center; justify-content: center; padding: 12px 16px; background: rgba(0, 0, 0, .55); color: #fff; font-size: clamp(1.1rem, 3.4vmin, 2.2rem); font-weight: 700; overflow-wrap: anywhere; }
 .board[hidden] { display: none; }

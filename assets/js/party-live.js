@@ -2,7 +2,7 @@
    They meet in the Firebase database of the karaoke site (github.com/mjhalim777/karaoke), whose rules let anybody who knows a room code
    use that room; its daily clean-up deletes rooms after 7 days, names included.
      rooms/{ROOM}/party/{start}/players/{id}  { name, out: round or 0, judged: last round done, at }   written by that phone
-     rooms/{ROOM}/party/{start}/state         { left, of, backs: [{ out, next }], win: { ids, names }, at }   written by the host
+     rooms/{ROOM}/party/{start}/state         { left, of, backs: [{ out, next }], win: { ids, names }, begin, at }   written by the host
    Short requests, not a permanent connection: the free plan allows only 100 of those at once.
    Without internet the games go on by the clock; only the counting stops. */
 const Live = (() => {

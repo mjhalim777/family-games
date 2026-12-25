@@ -5,7 +5,7 @@ Plain HTML, CSS and JavaScript: no server, no accounts, nothing to build. Scores
 
 ## Party games (`games/party.html`)
 Sixteen Christmas elimination games for any number of people, each on their own phone. The host opens "Host a game" on a big screen; everyone
-scans the QR code or types the 5-character code, types a name and taps "I'm in!" before the countdown ends.
+scans the QR code or types the 5-character code, types a name and taps "I'm in!" before the game starts: when the host taps "Start now", or when the countdown ends.
 
 Every phone works out the same rounds from the code (`assets/js/party-core.js`), so the games themselves need no server. Each phone then reports
 its player's name and whether they are out, and the host's screen counts who is left and announces the winner (`assets/js/party-live.js`).

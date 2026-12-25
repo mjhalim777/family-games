@@ -26,6 +26,9 @@
     const names = (list, most = 8) => list.slice(0, most).map(esc).join(', ') + (list.length > most ? ` and ${list.length - most} more` : '');
     const people = (n) => `${n} player${n === 1 ? '' : 's'}`;
     const clock = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+    const early = new Map();   // code: when it really starts, because the host tapped "Start now" before the time in the code
+    const setEarly = (code, start, state) => { const at = state?.begin; if (Number.isFinite(at) && at < start && at > start - 7200000) early.set(code, at); return early.get(code) ?? start; };
+    const LONG = 11 * 60000;   // longer than any countdown to choose: the host starts by hand
     /** Full-screen view. `tone`: go, stop, wait, out, win. The bar shows the time left of a step. */
     function stage(tone, html, key) {
         if (app.dataset.key === key) return false;
@@ -77,7 +80,7 @@
         plain(`<h1>🎅 Host a game</h1><p class="hint">Use a laptop, TV or tablet that everyone can see and hear.</p>
             <form id="host">${Object.entries(Party.KINDS).map(([kind, title]) => `<fieldset class="picks"><legend>${title}</legend>${Party.GAMES.filter((g) => g.kind === kind).map((g) => `<label><input type="radio" name="game" value="${g.id}" ${g.id === 'coal' ? 'checked' : ''}>
                 <span><b>${g.icon} ${g.name}</b>${g.how}</span></label>`).join('')}</fieldset>`).join('')}
-            <div class="actions start"><select id="wait" aria-label="Time to join">${[1, 2, 3, 5, 10].map((m) => `<option value="${m}" ${m === 2 ? 'selected' : ''}>Starts in ${m} minute${m > 1 ? 's' : ''}</option>`).join('')}</select>
+            <div class="actions start"><select id="wait" aria-label="Time to join"><option value="30">Starts when I tap Start</option>${[1, 2, 3, 5, 10].map((m) => `<option value="${m}">Starts in ${m} minute${m > 1 ? 's' : ''}</option>`).join('')}</select>
             <select id="style" aria-label="Music">${Object.entries(STYLES).map(([v, label]) => `<option value="${v}" ${v === musicChoice() ? 'selected' : ''}>🎵 Music: ${label}</option>`).join('')}</select>
             <button class="btn">Show the code</button></div>
             <div id="tube-row" hidden><input type="text" id="link" inputmode="url" autocomplete="off" aria-label="YouTube link" placeholder="YouTube link">
@@ -128,6 +131,7 @@
             $('skip').addEventListener('click', () => { if (musicChoice() === 'youtube' && !Tube.failed) Tube.next(); else Music.stop(); });   // the next one starts by itself
         };
         screen = () => {
+            start = live.begin ?? start;
             const t = now() - start, cur = Party.at(list, t);
             live.tick(t);
             const choice = musicChoice(), background = choice !== 'off';
@@ -141,9 +145,13 @@
             } else if (t < 0) {
                 if (background && t < -6000) sound.play('soft', 0); else sound.stop();   // quiet for the countdown
                 view('wait lobby', `<div class="qr">${qr(link)}</div><div><h1>${game.icon} ${game.name}</h1><p>${game.how}</p>
-                    <p>Scan, or open<br><b>${link.replace(/^https?:\/\//, '').split('#')[0]}</b><br>and type</p><div class="code">${code}</div><p>Starts in <b id="left"></b></p></div><div class="crowd" id="crowd"></div>`, 'lobby');
+                    <p>Scan, or open<br><b>${link.replace(/^https?:\/\//, '').split('#')[0]}</b><br>and type</p><div class="code">${code}</div><p>Starts <b id="left"></b></p><button type="button" class="begin" id="begin">▶ Start now</button></div><div class="crowd" id="crowd"></div>`, 'lobby');
                 live.crowd($('crowd'));
-                $('left').textContent = clock(-t);
+                $('left').textContent = -t > LONG && live.online ? 'when you tap the button' : 'in ' + clock(-t);
+                const b = $('begin');
+                b.hidden = -t < 10000;
+                b.disabled = !live.canBegin; b.textContent = live.beginText;
+                b.onclick ??= () => { Music.on(); live.start(); };
                 const s = Math.ceil(-t / 1000);
                 if (s <= 5 && s !== ticked) { ticked = s; Music.tick(false); }
             } else if (cur) {
@@ -167,6 +175,7 @@
     function referee(code, start, list) {
         const path = Live.path(code, start), end = list.at(-1).end;
         const board = $('board'), all = new Map();
+        let begin = null, starting = false, trouble = false;
         let backs = [], win = null, known = false, busy = false, asked = -Infinity, heard = -Infinity, writing = false, wrote = -Infinity, written = '';
         let news = [], steady = { key: '', since: 0 }, result = Live.referee([], [], false);
 
@@ -175,7 +184,7 @@
             try {
                 if (!known) {   // this page may have been reloaded in the middle of a game
                     const state = await Live.get(path + '/state');
-                    backs = state?.backs ?? []; win = state?.win ?? null; known = true;
+                    backs = state?.backs ?? []; win = state?.win ?? null; begin = setEarly(code, start, state); known = true;
                     Live.touch(code).catch(() => {});
                 }
                 const data = await Live.get(path + '/players') ?? {}, t = now(), gap = t - heard > 6000;   // after a gap of ours nobody is to blame for silence
@@ -211,8 +220,8 @@
             }
         }
         function write() {
-            const state = { left: result.left.length, of: all.size, backs, win }, text = JSON.stringify(state);
-            if (writing || !known || (text === written ? win || now() - wrote < 5000 : now() - wrote < 500)) return;
+            const state = { left: result.left.length, of: all.size, backs, win, begin }, text = JSON.stringify(state);
+            if (writing || starting || !known || (text === written ? win || now() - wrote < 5000 : now() - wrote < 500)) return;
             writing = true; wrote = now();
             Live.put(path + '/state', state).then(() => { written = text; }, () => {}).finally(() => { writing = false; });
         }
@@ -227,6 +236,19 @@
         }
         return {
             get win() { return win; },
+            get begin() { return begin; },
+            get online() { return now() - heard < 6000; },
+            get canBegin() { return known && !starting && now() - heard < 6000 && result.left.length > 0; },
+            get beginText() { return starting ? 'Starting…' : trouble ? '⚠️ That did not work. Try again' : now() - heard > 6000 ? 'Start now needs internet' : result.left.length ? '▶ Start now' : 'Start: when somebody has joined'; },
+            /** Starts in a few seconds: every phone asks every 2 seconds, so all of them hear it in time. */
+            async start() {
+                if (starting) return;
+                starting = true; trouble = false;
+                while (writing) await new Promise((r) => setTimeout(r, 50));   // an older state must not arrive after this one
+                const at = now() + 8000;
+                try { await Live.put(path + '/state', { left: result.left.length, of: all.size, backs, win, begin: at }); begin = at; early.set(code, at); } catch (e) { trouble = true; }
+                starting = false;
+            },
             tick(t) {
                 if (!win) {
                     if (!busy && now() - asked >= 1000) read();
@@ -477,13 +499,14 @@
 
     // ---------- a player's phone
 
-    function joinPage({ code, game, start }) {
-        const left = start - now();
+    function joinPage({ code, game, start: planned }) {
+        let start = early.get(code) ?? planned, asked = -Infinity;
+        const path = Live.path(code, planned), left = start - now();
         if (left < -3600000 || left > 3600000) return home(`No game starts soon with the code ${code}. Check it with the host.`);
         if (left <= 0) return plain(`<h1>🙈 Too late</h1><p class="status">${game.name} has already started. Join the next one!</p><div class="actions"><a class="btn" href="#">OK</a></div>`);
         plain(`<h1>${game.icon} ${game.name}</h1><p>${game.how}</p><p class="status lose" role="alert"></p>
             <form id="enter" class="actions"><input type="text" id="name" required maxlength="16" autocomplete="nickname" placeholder="Your name" aria-label="Your name">
-            <button class="btn big" id="in">I'm in!</button></form><p class="hint">Everybody sees your name on the big screen. A nickname is fine.</p><p class="hint">Starts in <b id="left"></b></p>`);
+            <button class="btn big" id="in">I'm in!</button></form><p class="hint">Everybody sees your name on the big screen. A nickname is fine.</p><p class="hint">Starts <b id="left"></b></p>`);
         $('name').value = store.load('name', (v) => typeof v === 'string') ?? '';
         const problem = (text) => { app.querySelector('[role=alert]').textContent = text; $('in').disabled = false; };
         $('enter').addEventListener('submit', async (e) => {
@@ -494,14 +517,19 @@
             if (game.sensor && !await motionOn()) {
                 return problem('This phone does not share its movement with this page. Allow it when asked, or open the link in Safari or Chrome itself (not inside Messenger or Facebook).');
             }
-            const others = await Live.get(Live.path(code, start) + '/players').catch(() => null);
+            const [others, state] = await Promise.all(['/players', '/state'].map((x) => Live.get(path + x).catch(() => null)));
+            start = setEarly(code, planned, state);
             if (!$('enter')) return;   // left meanwhile
             if (Object.values(others ?? {}).some((p) => Live.cleanName(p?.name).toLowerCase() === name.toLowerCase())) return problem(`Somebody is already called ${name}. Add a letter of your last name.`);
             if (now() >= start) return route();
             store.save('name', name);
-            play({ code, game, start }, { code, name, judged: 0, out: null, why: '', won: false, picks: {} });
+            play({ code, game, start: planned }, { code, name, judged: 0, out: null, why: '', won: false, picks: {} });
         });
-        screen = () => { if (now() >= start && !$('in').disabled) return route(); $('left').textContent = clock(start - now()); };
+        screen = () => {
+            if (now() - asked > 2000) { asked = now(); Live.get(path + '/state').then((state) => { start = setEarly(code, planned, state); }, () => {}); }
+            if (now() >= start && !$('in').disabled) return route();
+            $('left').textContent = start - now() > LONG ? 'when the host taps Start' : 'in ' + clock(start - now());
+        };
     }
 
     function play({ code, game, start }, me) {
@@ -550,7 +578,7 @@
             /** true once `bad` came `limit` readings more often than not: one jolt is not enough */
             often(bad, limit) { hits = bad ? hits + 1 : Math.max(0, hits - 1); return hits >= limit; },
         };
-        const path = Live.path(code, start), line = { sent: '', at: -Infinity, sending: false, tried: -Infinity, asked: -Infinity, asking: false, state: null, news: -Infinity };
+        const path = Live.path(code, start), planned = start, line = { sent: '', at: -Infinity, sending: false, tried: -Infinity, asked: -Infinity, asking: false, state: null, news: -Infinity };
         const hostSees = () => now() - line.at < 15000 && line.sent !== '', hostCounts = () => now() - line.news < 15000;
         /** Tells the host how this player is doing, and hears what the host decided. */
         const talk = (t) => {
@@ -566,8 +594,16 @@
                 Live.get(path + '/state').then(hear, () => {}).finally(() => { line.asking = false; });
             }
         };
+        /** The host may start before the time in the code: all times of this page count from `start`. */
+        const startAt = (at) => {
+            if (at === start) return;
+            ui.loadedAt += start - at; ui.start = start = at;
+            me.begin = at; save();
+        };
+        if (me.begin ?? early.has(code)) startAt(me.begin ?? early.get(code));
         const hear = (state) => {
             if (!state) return;
+            startAt(setEarly(code, planned, state));
             if (state.at !== line.state?.at) line.news = now();
             line.state = state;
             if (state.win) {
@@ -621,8 +657,9 @@
             }
             if (t < 0) {
                 const asleep = game.sensor && !motion.listener;   // the page was reloaded: the sensor needs a new tap
-                if (stage('wait', `<div class="huge">${game.icon}</div><h1>You are in, ${esc(me.name)}!</h1><p>${game.how}</p><div class="code" id="left"></div><p>Keep this page open.</p><p id="crowd"></p>${asleep ? WAKE : ''}`, 'lobby' + asleep)) $('sensor')?.addEventListener('click', motionOn);
-                $('left').textContent = clock(-t);
+                if (stage('wait', `<div class="huge">${game.icon}</div><h1>You are in, ${esc(me.name)}!</h1><p>${game.how}</p><div class="code" id="left"></div><p id="wait-text"></p><p>Keep this page open.</p><p id="crowd"></p>${asleep ? WAKE : ''}`, 'lobby' + asleep)) $('sensor')?.addEventListener('click', motionOn);
+                $('left').textContent = -t > LONG ? '⏳' : clock(-t);
+                $('wait-text').textContent = -t > LONG ? 'The host will start the game.' : '';
                 return;
             }
             if (!cur) return void stage('win', '<div class="huge">🏆</div><h1>You survived every round!</h1><p>Look at the big screen. No winner there? Go to the host, and take your phone.</p><a href="#">Done</a>', 'end');
