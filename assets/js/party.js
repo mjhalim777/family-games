@@ -78,10 +78,18 @@
             <form id="host">${Object.entries(Party.KINDS).map(([kind, title]) => `<fieldset class="picks"><legend>${title}</legend>${Party.GAMES.filter((g) => g.kind === kind).map((g) => `<label><input type="radio" name="game" value="${g.id}" ${g.id === 'coal' ? 'checked' : ''}>
                 <span><b>${g.icon} ${g.name}</b>${g.how}</span></label>`).join('')}</fieldset>`).join('')}
             <div class="actions start"><select id="wait" aria-label="Time to join">${[1, 2, 3, 5, 10].map((m) => `<option value="${m}" ${m === 2 ? 'selected' : ''}>Starts in ${m} minute${m > 1 ? 's' : ''}</option>`).join('')}</select>
-            <button class="btn">Show the code</button></div></form>`);
+            <select id="style" aria-label="Music">${Object.entries(STYLES).map(([v, label]) => `<option value="${v}" ${v === musicChoice() ? 'selected' : ''}>🎵 Music: ${label}</option>`).join('')}</select>
+            <button class="btn">Show the code</button></div>
+            <div id="tube-row" hidden><input type="text" id="link" inputmode="url" autocomplete="off" aria-label="YouTube link" placeholder="YouTube link">
+            <p class="hint">Any YouTube video or playlist: a long nonstop mix is best. The player stays on the screen, and YouTube may show ads.</p></div></form>`);
+        const style = $('style'), link = $('link');
+        const pickStyle = () => { $('tube-row').hidden = style.value !== 'youtube'; link.setCustomValidity(style.value !== 'youtube' || Tube.parse(link.value) ? '' : 'Paste the address of a YouTube video or playlist.'); };
+        link.value = tubeLink();
+        style.addEventListener('change', pickStyle); link.addEventListener('input', pickStyle); pickStyle();
         $('host').addEventListener('submit', async (e) => {
             e.preventDefault();
-            Music.on();
+            Music.on(); store.save('music', style.value);
+            if (style.value === 'youtube') store.save('youtube', link.value.trim());
             const game = new FormData(e.target).get('game'), wait = $('wait').value * 60000;
             e.target.querySelector('.btn').disabled = true;
             await syncClock();
@@ -89,29 +97,49 @@
         });
     }
 
+    /** What the host wants to hear: a key of Music.CHOICES or 'off'. */
+    const musicChoice = () => store.load('music', (v) => v === 'off' || v === 'youtube' || (typeof v === 'string' && v in Music.CHOICES)) ?? 'mix';
+    const savedLink = () => store.load('youtube', (v) => typeof v === 'string' && Tube.parse(v)), tubeLink = () => savedLink() ?? Tube.EXAMPLE;
+    const STYLES = { ...Music.CHOICES, youtube: 'YouTube', off: 'Off' };
+    /** The music of the host: the built-in one, or YouTube as long as that works. */
+    const sound = {
+        play(how, round) {
+            if (musicChoice() === 'youtube' && !Tube.failed) { Music.stop(); Tube.play(tubeLink(), how === 'full' ? 100 : 30); } else { Tube.hide(); Music.play(how, round); }
+        },
+        stop(buzz) { if (Tube.pause() && buzz) Music.buzz(); Music.stop(buzz); },
+    };
+
     function hostScreen({ code, game, start }) {
         const list = Party.rounds(game.id, code), link = location.href.split('#')[0] + '#' + code;
-        const foot = `<div class="foot"><span>${game.icon} ${game.name} · code ${code}</span><button type="button" id="sound">🔊 Turn on sound</button><button type="button" id="music"></button><button type="button" id="again">New game</button></div>`;
+        const foot = `<div class="foot"><span>${game.icon} ${game.name} · code ${code}</span><button type="button" id="sound">🔊 Turn on sound</button><button type="button" id="music" title="Change the music"></button><button type="button" id="skip">⏭ Next song</button><button type="button" id="again">New game</button></div>`;
         const cue = PLAY[game.id].music;   // in these games the music is a sign: it plays in this step only, always
-        let background = store.load('music', (v) => typeof v === 'boolean') ?? true, wonAt = 0;
+        let wonAt = 0;
+        const signs = () => !!cue && now() >= start && now() - start < list.at(-1).end;   // no switching off now
         const live = referee(code, start, list);
         let ticked = 0;
         const view = (tone, html, key) => {
             if (!stage(tone, html + foot, key)) return;
-            twoTaps('#again', 'Stop this one? Tap again', () => { Music.stop(); location.hash = 'host'; });
+            twoTaps('#again', 'Stop this one? Tap again', () => { location.hash = 'host'; });
             $('sound').addEventListener('click', () => Music.on());
-            $('music').addEventListener('click', () => { background = !background; store.save('music', background); Music.on(); });
+            $('music').addEventListener('click', () => {
+                const all = Object.keys(STYLES).filter((k) => (k === 'off' ? !signs() : k !== 'youtube' || savedLink()));
+                store.save('music', all[(all.indexOf(musicChoice()) + 1) % all.length]); Music.on();
+            });
+            $('skip').addEventListener('click', () => { if (musicChoice() === 'youtube' && !Tube.failed) Tube.next(); else Music.stop(); });   // the next one starts by itself
         };
         screen = () => {
             const t = now() - start, cur = Party.at(list, t);
             live.tick(t);
+            const choice = musicChoice(), background = choice !== 'off';
+            Music.choose(choice in Music.CHOICES ? choice : 'mix');
+            if (choice !== 'youtube') Tube.hide();
             if (live.win) {
                 const who = live.win.names;
-                if (app.dataset.key !== 'winner') { Music.stop(); wonAt = now(); Music.fanfare(`${who.length > 1 ? 'The winners are' : 'The winner is'} ${who.slice(0, 5).join(', ')}`); }
-                if (background && now() - wonAt > 5000) Music.play(); else Music.stop();
+                if (app.dataset.key !== 'winner') { sound.stop(); wonAt = now(); Music.fanfare(`${who.length > 1 ? 'The winners are' : 'The winner is'} ${who.slice(0, 5).join(', ')}`); }
+                if (background && now() - wonAt > 5000) sound.play('full', 0); else sound.stop();
                 view('win', `<div class="huge">🏆</div><h1>${names(who, 12)}</h1><h1>${who.length > 1 ? `${who.length} winners!` : 'wins!'}</h1>${live.runnersUp()}<p>${game.icon} ${game.name}</p>`, 'winner');
             } else if (t < 0) {
-                if (background && t < -6000) Music.play('soft'); else Music.stop();   // quiet for the countdown
+                if (background && t < -6000) sound.play('soft', 0); else sound.stop();   // quiet for the countdown
                 view('wait lobby', `<div class="qr">${qr(link)}</div><div><h1>${game.icon} ${game.name}</h1><p>${game.how}</p>
                     <p>Scan, or open<br><b>${link.replace(/^https?:\/\//, '').split('#')[0]}</b><br>and type</p><div class="code">${code}</div><p>Starts in <b id="left"></b></p></div><div class="crowd" id="crowd"></div>`, 'lobby');
                 live.crowd($('crowd'));
@@ -123,16 +151,15 @@
                 if (app.dataset.key !== key && game.id !== 'freeze') Music.tick(step.name === 'ask');
                 view(tone, `<p class="round">Round ${round.n}</p>${html}`, key);
                 moveBar(step, t);
-                const bpm = Math.min(152, 138 + round.n);   // faster as fewer are left
-                if (cue ? step.name === cue : background && !(game.id === 'clock' && step.name !== 'answer')) Music.play(cue || step.name === 'ask' ? 'full' : 'soft', bpm);
-                else Music.stop(!!cue);   // Secret Seconds: a beat would do the counting
+                if (cue ? step.name === cue : background && !(game.id === 'clock' && step.name !== 'answer')) sound.play(cue || step.name === 'ask' ? 'full' : 'soft', round.n);
+                else sound.stop(!!cue);   // Secret Seconds: a beat would do the counting
             } else {
-                Music.stop();
+                sound.stop();
                 view('win', '<div class="huge">🏁</div><h1>That was the last round!</h1><p>Still in? Come to the front with your phone.</p>', 'end');
             }
             $('sound').hidden = Music.ready;
-            $('music').hidden = !!cue && t >= 0 && !!Party.at(list, t);
-            $('music').textContent = background ? '🎵 Music off' : '🎵 Music on';
+            $('music').textContent = `🎵 ${choice === 'youtube' && Tube.failed ? 'That video cannot play here: Mix' : background ? STYLES[choice] : signs() ? STYLES.mix : 'Music is off'}`;
+            $('skip').hidden = !background;
         };
     }
 
@@ -617,7 +644,7 @@
 
     async function route() {
         const hash = decodeURIComponent(location.hash.slice(1));
-        screen = null; Music.stop(); motion.felt = null; $('board').hidden = true;
+        screen = null; Music.stop(); Tube.hide(); motion.felt = null; $('board').hidden = true;
         if (!hash) return home();
         if (hash === 'host') return hostForm();
         await syncClock();

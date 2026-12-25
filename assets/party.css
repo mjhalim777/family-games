@@ -82,3 +82,17 @@
 .board .gone { padding: 4px 16px; border-radius: 10px; background: #fff; color: #a8201a; }
 .lobby > .crowd { flex-basis: 100%; font-size: clamp(1rem, 2.8vmin, 1.8rem); line-height: 1.4; overflow-wrap: anywhere; }
 .stage h1 { max-width: 100%; overflow-wrap: anywhere; }
+.tube { position: fixed; right: 12px; bottom: 64px; z-index: 12; width: 260px; height: 200px; overflow: hidden; border-radius: 10px; background: #000; }
+.tube[hidden] { display: none; }
+/* with the player on the screen everything moves closer together: the code and the names stay readable */
+body:has(> .tube:not([hidden])) .lobby { padding-right: 290px; }
+body:has(> .tube:not([hidden])) .qr { width: min(30vw, 56vh); }
+body:has(> .tube:not([hidden])) .lobby > div:nth-child(2) { flex: 1 1 0; min-width: 0; }
+body:has(> .tube:not([hidden])) .lobby .code { font-size: min(7vw, 14vh); }
+body:has(> .tube:not([hidden])) .lobby h1 { font-size: min(4vw, 9vh); }
+@media (max-width: 1000px) {
+    body:has(> .tube:not([hidden])) .stage { padding-right: 16px; padding-bottom: 280px; }
+    body:has(> .tube:not([hidden])) .qr { width: min(38vw, 40vh); }
+}
+#tube-row { margin-top: 12px; }
+#tube-row input { width: 100%; box-sizing: border-box; }
